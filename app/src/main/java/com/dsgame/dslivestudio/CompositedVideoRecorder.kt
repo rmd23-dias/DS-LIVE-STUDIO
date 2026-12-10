@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class CompositedVideoRecorder(
     private val output: File,
     private val width: Int = 1280,
-    private val height: Int = 720
+    private val height: Int = 720,
+    private val bitRate: Int = 4_000_000
 ) {
     private var encoder: MediaCodec? = null
     private var inputSurface: Surface? = null
@@ -33,7 +34,7 @@ class CompositedVideoRecorder(
         output.parentFile?.mkdirs()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, 20)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
