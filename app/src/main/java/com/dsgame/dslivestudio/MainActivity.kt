@@ -3,10 +3,17 @@ package com.dsgame.dslivestudio
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import androidx.appcompat.app.AlertDialog
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +40,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var status: TextView
+    private lateinit var sceneOverlay: TextView
     private lateinit var cameraExecutor: ExecutorService
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
@@ -80,8 +88,51 @@ class MainActivity : ComponentActivity() {
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        root.addView(previewView, LinearLayout.LayoutParams(
+        val previewFrame = FrameLayout(this)
+        previewFrame.addView(previewView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        sceneOverlay = TextView(this).apply {
+            text = "DS LIVE STUDIO"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = GradientDrawable().apply {
+                setColor(0xCC071426.toInt())
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), 0xFF168BFF.toInt())
+            }
+        }
+        val overlayParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { setMargins(dp(8), dp(8), dp(8), dp(12)) }
+        previewFrame.addView(sceneOverlay, overlayParams)
+        root.addView(previewFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val sceneScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        val sceneRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf("MULAI", "MATCH", "ISTIRAHAT", "HASIL").forEach { scene ->
+            val sceneButton = makeButton(scene) { applyScene(scene) }
+            sceneRow.addView(sceneButton, LinearLayout.LayoutParams(
+                dp(104), dp(38)
+            ).apply { marginEnd = dp(6) })
+        }
+        val editOverlay = makeButton("EDIT TEKS") { editOverlayText() }
+        sceneRow.addView(editOverlay, LinearLayout.LayoutParams(dp(104), dp(38)))
+        sceneScroll.addView(sceneRow)
+        root.addView(sceneScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
         status = TextView(this).apply {
             text = "Menyiapkan kamera..."
@@ -109,7 +160,7 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
         val footer = TextView(this).apply {
-            text = "Rekaman lokal • Target hingga 1080p"
+            text = "Scene & overlay preview • Rekaman lokal hingga 1080p"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(0xFF6E829D.toInt())
@@ -136,6 +187,37 @@ class MainActivity : ComponentActivity() {
         setTextColor(0xFFFFFFFF.toInt())
         setBackgroundColor(0xFF126BC5.toInt())
         setOnClickListener { action() }
+    }
+
+    private fun applyScene(scene: String) {
+        sceneOverlay.text = when (scene) {
+            "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
+            "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
+            "ISTIRAHAT" -> "DS GAME  •  ISTIRAHAT"
+            "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
+            else -> scene
+        }
+        status.text = "Scene preview: $scene"
+    }
+
+    private fun editOverlayText() {
+        val input = EditText(this).apply {
+            setText(sceneOverlay.text)
+            setSelection(text.length)
+            hint = "Masukkan teks overlay"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ubah teks overlay")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    sceneOverlay.text = value
+                    status.text = "Teks overlay diperbarui."
+                }
+            }
+            .show()
     }
 
     private fun startCamera() {
