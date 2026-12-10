@@ -544,9 +544,25 @@ class MainActivity : ComponentActivity() {
 
     private fun localIpv4Address(): String? {
         return try {
-            NetworkInterface.getNetworkInterfaces().toList()
+            val interfaces = NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback }
+            // Prefer the Wi-Fi interface; do not accidentally advertise a VPN/mobile-data IP.
+            val wifiAddress = interfaces
+                .filter { it.name.startsWith("wlan", true) || it.name.startsWith("wifi", true) || it.name.startsWith("ap", true) }
                 .flatMap { it.inetAddresses.toList() }
-                .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { !it.isLoopbackAddress && it.hostAddress?.startsWith("169.254.") != true }
+            val privateAddress = interfaces.flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { address ->
+                    val ip = address.hostAddress ?: ""
+                    !address.isLoopbackAddress && (
+                        ip.startsWith("192.168.") ||
+                        ip.startsWith("10.") ||
+                        (ip.startsWith("172.") && ip.split(".").getOrNull(1)?.toIntOrNull() in 16..31)
+                    )
+                }
+            (wifiAddress ?: privateAddress)?.hostAddress
         } catch (_: Exception) { null }
     }
 
@@ -556,7 +572,7 @@ class MainActivity : ComponentActivity() {
             .setMessage("Masukkan alamat IP HP kamera yang menjalankan mode KAMERA HP INI.")
             .setView(input).setNegativeButton("BATAL", null)
             .setPositiveButton("SAMBUNG") { _, _ ->
-                val host = input.text.toString().trim().removePrefix("http://").removeSuffix("/")
+                val host = input.text.toString().trim().removePrefix("http://").removeSuffix("/").removeSuffix(":8765")
                 if (host.isNotBlank()) startRemotePreview(host, number)
             }.show()
     }
