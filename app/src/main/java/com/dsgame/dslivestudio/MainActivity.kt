@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
         root.addView(status)
         val cameraRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         cameraRow.addView(makeButton("CAMERA 1") { stopRemoteCamera(); status.text = "Camera 1 • kamera HP utama" }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
-        cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginHorizontal = dp(2) })
+        cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         cameraRow.addView(makeButton("CAMERA 3") { connectRemoteCamera(3) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         root.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         val controls = LinearLayout(this).apply {
