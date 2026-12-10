@@ -23,7 +23,7 @@ class CompositedVideoRecorder(
     private val bitRate: Int = 4_000_000
 ) {
     private data class PendingSample(
-        val track: Int,
+        val isAudio: Boolean,
         val bytes: ByteArray,
         val presentationTimeUs: Long,
         val flags: Int
@@ -191,8 +191,7 @@ class CompositedVideoRecorder(
                         buffer.limit(info.offset + info.size)
                         buffer.get(bytes)
                         synchronized(muxerLock) {
-                            val track = if (audio) audioTrackIndex else videoTrackIndex
-                            val sample = PendingSample(track, bytes, info.presentationTimeUs, info.flags)
+                            val sample = PendingSample(audio, bytes, info.presentationTimeUs, info.flags)
                             if (muxerStarted) writeSampleLocked(sample) else pendingSamples.add(sample)
                         }
                     }
@@ -216,7 +215,7 @@ class CompositedVideoRecorder(
 
     private fun writeSampleLocked(sample: PendingSample) {
         val activeMuxer = muxer ?: return
-        val track = if (sample.track == audioTrackIndex) audioTrackIndex else videoTrackIndex
+        val track = if (sample.isAudio) audioTrackIndex else videoTrackIndex
         val info = MediaCodec.BufferInfo().apply {
             set(0, sample.bytes.size, sample.presentationTimeUs, sample.flags)
         }
