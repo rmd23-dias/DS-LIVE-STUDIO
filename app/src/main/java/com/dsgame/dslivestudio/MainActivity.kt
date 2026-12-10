@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private val overlayViews = mutableListOf<View>()
     private var imageSizeDp = 112
+    private var cameraLayoutMode = "PIP"
     private lateinit var remotePreview: ImageView
     private var networkServer: LanCameraServer? = null
     private val networkHandler = Handler(Looper.getMainLooper())
@@ -116,8 +117,8 @@ class MainActivity : ComponentActivity() {
         previewFrame.addView(previewView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        remotePreview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE; setBackgroundColor(Color.BLACK) }
-        previewFrame.addView(remotePreview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        remotePreview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE; setBackgroundColor(Color.BLACK) }
+        previewFrame.addView(remotePreview, FrameLayout.LayoutParams(dp(150), dp(105), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) })
         sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -192,6 +193,11 @@ class MainActivity : ComponentActivity() {
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+        val layoutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        layoutRow.addView(makeButton("2 KAMERA: PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+        layoutRow.addView(makeButton("BERDAMPINGAN") { setCameraLayout("SPLIT") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+        layoutRow.addView(makeButton("1 KAMERA") { setCameraLayout("SINGLE") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
+        root.addView(layoutRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val footer = TextView(this).apply {
             text = "Geser elemen dengan jari • Rekaman lokal hingga 1080p"
             textSize = 10f
@@ -237,6 +243,7 @@ class MainActivity : ComponentActivity() {
     private fun enableDragging(view: View) {
         var downX = 0f
         var downY = 0f
+        var downAt = 0L
         var startLeft = 0
         var startTop = 0
         view.setOnTouchListener { v, event ->
@@ -246,6 +253,7 @@ class MainActivity : ComponentActivity() {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
                     downY = event.rawY
+                    downAt = event.eventTime
                     startLeft = v.left
                     startTop = v.top
                     true
@@ -260,7 +268,13 @@ class MainActivity : ComponentActivity() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    v.performClick()
+                    if (v is ImageView && event.eventTime - downAt > 650) {
+                        showImageOptions(v)
+                    } else if (v is ImageView && kotlin.math.abs(event.rawX - downX) < dp(8) && kotlin.math.abs(event.rawY - downY) < dp(8)) {
+                        showImageOptions(v)
+                    } else {
+                        v.performClick()
+                    }
                     true
                 }
                 else -> true
@@ -357,9 +371,52 @@ class MainActivity : ComponentActivity() {
             previewFrame.addView(image, params)
             overlayViews.add(image)
             enableDragging(image)
-            status.text = "Gambar ditambahkan • geser dengan jari • tahan lama untuk hapus"
+            status.text = "Gambar ditambahkan • geser untuk pindah • ketuk untuk ukuran/hapus"
         } catch (e: Exception) {
             Toast.makeText(this, "Gagal membuka gambar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showImageOptions(image: ImageView) {
+        val choices = arrayOf("Ukuran kecil", "Ukuran sedang", "Ukuran besar", "Ukuran ekstra besar", "HAPUS GAMBAR")
+        AlertDialog.Builder(this).setTitle("Atur gambar")
+            .setItems(choices) { _, which ->
+                if (which == 4) {
+                    removeOverlay(image)
+                } else {
+                    val size = listOf(80, 112, 160, 200)[which]
+                    image.layoutParams = image.layoutParams.apply { width = dp(size); height = dp(size) }
+                    status.text = "Ukuran gambar dipilih: $size dp."
+                }
+            }.show()
+    }
+
+    private fun setCameraLayout(mode: String) {
+        cameraLayoutMode = mode
+        val hasRemote = remoteActive
+        when (mode) {
+            "SPLIT" -> {
+                previewView.layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).apply { width = previewFrame.width / 2 }
+                remotePreview.layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { width = previewFrame.width / 2 }
+                previewView.visibility = View.VISIBLE
+                remotePreview.visibility = if (hasRemote) View.VISIBLE else View.GONE
+            }
+            "SINGLE" -> {
+                previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                remotePreview.visibility = View.GONE
+                previewView.visibility = View.VISIBLE
+            }
+            else -> {
+                previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                remotePreview.layoutParams = FrameLayout.LayoutParams(dp(150), dp(105), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) }
+                previewView.visibility = View.VISIBLE
+                remotePreview.visibility = if (hasRemote) View.VISIBLE else View.GONE
+            }
+        }
+        status.text = when (mode) {
+            "SPLIT" -> "Layout dua kamera: berdampingan."
+            "SINGLE" -> "Layout satu kamera."
+            else -> "Layout dua kamera: gambar-dalam-gambar."
         }
     }
 
@@ -468,8 +525,9 @@ class MainActivity : ComponentActivity() {
     private fun startRemotePreview(host: String, number: Int) {
         stopRemoteCamera()
         remoteActive = true
+        previewView.visibility = View.VISIBLE
         remotePreview.visibility = View.VISIBLE
-        previewView.visibility = View.GONE
+        setCameraLayout(cameraLayoutMode)
         status.text = "Menghubungkan CAMERA $number ke $host..."
         remoteThread = Thread {
             while (remoteActive) {
@@ -504,6 +562,7 @@ class MainActivity : ComponentActivity() {
         remotePreview.setImageDrawable(null)
         remotePreview.visibility = View.GONE
         previewView.visibility = View.VISIBLE
+        setCameraLayout("SINGLE")
     }
 
     private fun startCamera() {
