@@ -53,6 +53,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -184,7 +186,11 @@ class MainActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         }
         sceneRow.addView(makeButton("EDIT TEKS") { editText(sceneOverlay) },
-            LinearLayout.LayoutParams(dp(104), dp(38)))
+            LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("SIMPAN SCENE") { saveSceneDialog() },
+            LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("BUKA SCENE") { showSavedScenes() },
+            LinearLayout.LayoutParams(dp(112), dp(38)))
         sceneScroll.addView(sceneRow)
         root.addView(sceneScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
@@ -412,6 +418,7 @@ class MainActivity : ComponentActivity() {
                 leftMargin = dp(12)
                 topMargin = dp(12)
             }
+            image.tag = file.absolutePath
             previewFrame.addView(image, params)
             overlayViews.add(image)
             enableDragging(image)
@@ -605,6 +612,141 @@ class MainActivity : ComponentActivity() {
         status.text = "Scene preview: $scene"
     }
 
+
+
+    private fun savedScenes(): JSONArray {
+        val raw = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getString("saved_scenes", "[]") ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
+    private fun saveSceneDialog() {
+        val input = EditText(this).apply { hint = "Contoh: LIVE UTAMA"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Simpan scene")
+            .setMessage("Simpan layout kamera, posisi PIP, logo dan tulisan saat ini.")
+            .setView(input).setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val scenes = savedScenes()
+                val name = input.text.toString().trim().ifBlank { "SCENE " + (scenes.length() + 1) }
+                val snapshot = JSONObject()
+                snapshot.put("name", name)
+                snapshot.put("cameraLayout", cameraLayoutMode)
+                snapshot.put("pipWidth", remotePreviewWidthPercent)
+                snapshot.put("pipGravity", remotePreviewGravity)
+                snapshot.put("sceneTitle", sceneOverlay.text.toString())
+                val elements = JSONArray()
+                overlayViews.filter { it !== sceneOverlay }.forEach { view ->
+                    val item = JSONObject()
+                    item.put("x", view.left)
+                    item.put("y", view.top)
+                    item.put("width", view.width.takeIf { it > 0 } ?: dp(112))
+                    item.put("height", view.height.takeIf { it > 0 } ?: dp(112))
+                    if (view is TextView) {
+                        item.put("type", "text")
+                        item.put("text", view.text.toString())
+                        item.put("textSize", view.textSize / resources.displayMetrics.scaledDensity)
+                        item.put("running", view.tag == "running")
+                    } else if (view is ImageView) {
+                        item.put("type", "image")
+                        item.put("path", view.tag as? String ?: "")
+                    }
+                    elements.put(item)
+                }
+                snapshot.put("elements", elements)
+                val old = (0 until scenes.length()).firstOrNull {
+                    scenes.optJSONObject(it)?.optString("name")?.equals(name, true) == true
+                }
+                if (old != null) scenes.put(old, snapshot) else scenes.put(snapshot)
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("saved_scenes", scenes.toString()).apply()
+                status.text = "Scene '" + name + "' berhasil disimpan di HP ini."
+                Toast.makeText(this, "Scene tersimpan.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showSavedScenes() {
+        val scenes = savedScenes()
+        if (scenes.length() == 0) {
+            AlertDialog.Builder(this).setTitle("Scene tersimpan")
+                .setMessage("Belum ada scene. Atur kamera dan overlay, lalu tekan SIMPAN SCENE.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val names = Array(scenes.length()) { i ->
+            scenes.optJSONObject(i)?.optString("name", "Scene " + (i + 1)) ?: "Scene " + (i + 1)
+        }
+        AlertDialog.Builder(this).setTitle("Pilih scene")
+            .setItems(names) { _, which -> loadSavedScene(scenes.optJSONObject(which)) }
+            .setNegativeButton("TUTUP", null)
+            .setNeutralButton("HAPUS SCENE") { _, _ -> deleteSavedSceneDialog() }
+            .show()
+    }
+
+    private fun deleteSavedSceneDialog() {
+        val scenes = savedScenes()
+        if (scenes.length() == 0) return
+        val names = Array(scenes.length()) { i ->
+            scenes.optJSONObject(i)?.optString("name", "Scene " + (i + 1)) ?: "Scene " + (i + 1)
+        }
+        AlertDialog.Builder(this).setTitle("Pilih scene yang dihapus")
+            .setItems(names) { _, which ->
+                val updated = JSONArray()
+                for (i in 0 until scenes.length()) if (i != which) updated.put(scenes.getJSONObject(i))
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("saved_scenes", updated.toString()).apply()
+                status.text = "Scene '" + names[which] + "' dihapus."
+            }.setNegativeButton("BATAL", null).show()
+    }
+
+    private fun loadSavedScene(scene: JSONObject?) {
+        if (scene == null) return
+        try {
+            overlayViews.toList().filter { it !== sceneOverlay }.forEach { view ->
+                view.clearAnimation()
+                previewFrame.removeView(view)
+            }
+            overlayViews.removeAll { it !== sceneOverlay }
+            sceneOverlay.text = scene.optString("sceneTitle", "DS LIVE STUDIO")
+            cameraLayoutMode = scene.optString("cameraLayout", "PIP")
+            remotePreviewWidthPercent = scene.optInt("pipWidth", 30).coerceIn(20, 40)
+            remotePreviewGravity = scene.optInt("pipGravity", Gravity.TOP or Gravity.END)
+            val elements = scene.optJSONArray("elements") ?: JSONArray()
+            for (i in 0 until elements.length()) {
+                val item = elements.optJSONObject(i) ?: continue
+                val x = item.optInt("x", dp(12)).coerceAtLeast(0)
+                val y = item.optInt("y", dp(12)).coerceAtLeast(0)
+                val width = item.optInt("width", dp(112)).coerceAtLeast(dp(40))
+                val height = item.optInt("height", dp(112)).coerceAtLeast(dp(40))
+                val view: View = when (item.optString("type")) {
+                    "text" -> {
+                        val text = makeOverlayText(item.optString("text"), item.optDouble("textSize", 17.0).toFloat())
+                        if (item.optBoolean("running")) text.tag = "running"
+                        text.setOnClickListener { editText(text) }
+                        text
+                    }
+                    "image" -> {
+                        val path = item.optString("path")
+                        val file = File(path)
+                        if (!file.exists()) continue
+                        ImageView(this).apply {
+                            tag = path
+                            setImageURI(Uri.fromFile(file))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                        }
+                    }
+                    else -> continue
+                }
+                previewFrame.addView(view, FrameLayout.LayoutParams(width, height,
+                    Gravity.TOP or Gravity.START).apply { leftMargin = x; topMargin = y })
+                overlayViews.add(view)
+                enableDragging(view)
+                if (view is TextView && view.tag == "running") startMarquee(view)
+            }
+            setCameraLayout(cameraLayoutMode)
+            status.text = "Scene '" + scene.optString("name") + "' berhasil dibuka."
+        } catch (e: Exception) {
+            status.text = "Gagal membuka scene: " + e.localizedMessage
+        }
+    }
 
     private fun toggleNetworkCamera() {
         if (networkServer != null) {
