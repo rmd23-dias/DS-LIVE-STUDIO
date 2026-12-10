@@ -393,30 +393,47 @@ class MainActivity : ComponentActivity() {
 
     private fun setCameraLayout(mode: String) {
         cameraLayoutMode = mode
-        val hasRemote = remoteActive
-        when (mode) {
-            "SPLIT" -> {
-                previewView.layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).apply { width = previewFrame.width / 2 }
-                remotePreview.layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { width = previewFrame.width / 2 }
-                previewView.visibility = View.VISIBLE
-                remotePreview.visibility = if (hasRemote) View.VISIBLE else View.GONE
-            }
-            "SINGLE" -> {
-                previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                remotePreview.visibility = View.GONE
-                previewView.visibility = View.VISIBLE
-            }
-            else -> {
-                previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                remotePreview.layoutParams = FrameLayout.LayoutParams(dp(150), dp(105), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(10), dp(10), 0) }
-                previewView.visibility = View.VISIBLE
-                remotePreview.visibility = if (hasRemote) View.VISIBLE else View.GONE
+        // Wait until the preview container has a measured size before dividing it.
+        previewFrame.post {
+            val frameWidth = previewFrame.width
+            val frameHeight = previewFrame.height
+            if (frameWidth <= 0 || frameHeight <= 0) return@post
+
+            val halfWidth = (frameWidth / 2).coerceAtLeast(dp(1))
+            when (cameraLayoutMode) {
+                "SPLIT" -> {
+                    previewView.layoutParams = FrameLayout.LayoutParams(
+                        halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START
+                    )
+                    remotePreview.layoutParams = FrameLayout.LayoutParams(
+                        halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END
+                    )
+                    previewView.visibility = View.VISIBLE
+                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
+                }
+                "SINGLE" -> {
+                    previewView.layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    remotePreview.visibility = View.GONE
+                    previewView.visibility = View.VISIBLE
+                }
+                else -> {
+                    previewView.layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    remotePreview.layoutParams = FrameLayout.LayoutParams(
+                        dp(150), dp(105), Gravity.TOP or Gravity.END
+                    ).apply { setMargins(0, dp(10), dp(10), 0) }
+                    previewView.visibility = View.VISIBLE
+                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
+                }
             }
         }
         status.text = when (mode) {
-            "SPLIT" -> "Layout dua kamera: berdampingan."
+            "SPLIT" -> if (remoteActive) "Dua kamera aktif • tampilan berdampingan." else "Pilih CAMERA 2/3 untuk mengisi frame kedua."
             "SINGLE" -> "Layout satu kamera."
-            else -> "Layout dua kamera: gambar-dalam-gambar."
+            else -> if (remoteActive) "Dua kamera aktif • mode PIP." else "Mode PIP siap • sambungkan kamera kedua."
         }
     }
 
@@ -499,7 +516,7 @@ class MainActivity : ComponentActivity() {
                 .setPositiveButton("OK", null).show()
         } catch (e: Exception) {
             networkServer = null
-            status.text = "Gagal memulai kamera jaringan: \${e.localizedMessage}"
+            status.text = "Gagal memulai kamera jaringan: ${e.localizedMessage}"
         }
     }
 
