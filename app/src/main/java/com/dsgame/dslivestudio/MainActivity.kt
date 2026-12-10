@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var recordingWidth = 1280
     private var recordingHeight = 720
     private var recordingBitrate = 4_000_000
+    private lateinit var qualityButton: Button
     private val compositorFrame = object : Runnable {
         override fun run() {
             if (!isCompositedRecording) return
@@ -256,9 +257,10 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
         val qualityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        qualityRow.addView(makeButton("KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p") {
+        qualityButton = makeButton("KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p") {
             showRecordingQualityOptions()
-        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        }
+        qualityRow.addView(qualityButton, LinearLayout.LayoutParams(0, dp(36), 1f))
         root.addView(qualityRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val layoutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         layoutRow.addView(makeButton("PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
@@ -1006,7 +1008,7 @@ class MainActivity : ComponentActivity() {
                 prefs.apply()
                 status.text = "Kualitas rekaman: " + if (recordingHeight == 1080) "1080p" else "720p"
                 Toast.makeText(this, status.text, Toast.LENGTH_SHORT).show()
-                buildDashboard()
+                qualityButton.text = "KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p"
             }
             .setNegativeButton("BATAL", null)
             .show()
