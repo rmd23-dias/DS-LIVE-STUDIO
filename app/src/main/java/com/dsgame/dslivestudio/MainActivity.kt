@@ -66,7 +66,16 @@ class MainActivity : ComponentActivity() {
     private val compositorFrame = object : Runnable {
         override fun run() {
             if (!isCompositedRecording) return
-            compositorRecorder?.drawFrame { canvas -> previewFrame.draw(canvas) }
+            compositorRecorder?.drawFrame { canvas ->
+                val frameWidth = previewFrame.width.coerceAtLeast(1)
+                val frameHeight = previewFrame.height.coerceAtLeast(1)
+                val scale = minOf(canvas.width.toFloat() / frameWidth, canvas.height.toFloat() / frameHeight)
+                val save = canvas.save()
+                canvas.scale(scale, scale)
+                canvas.translate((canvas.width / scale - frameWidth) / 2f, (canvas.height / scale - frameHeight) / 2f)
+                previewFrame.draw(canvas)
+                canvas.restoreToCount(save)
+            }
             networkHandler.postDelayed(this, 50)
         }
     }
