@@ -55,7 +55,11 @@ class CompositedVideoRecorder(
             try {
                 canvas.drawColor(android.graphics.Color.BLACK)
                 val save = canvas.save()
-                canvas.scale(width.toFloat() / canvas.width, height.toFloat() / canvas.height)
+                val scale = minOf(width.toFloat() / canvas.width, height.toFloat() / canvas.height)
+                canvas.scale(scale, scale)
+                val left = (width / scale - canvas.width) / 2f
+                val top = (height / scale - canvas.height) / 2f
+                canvas.translate(left, top)
                 draw(canvas)
                 canvas.restoreToCount(save)
             } finally {
