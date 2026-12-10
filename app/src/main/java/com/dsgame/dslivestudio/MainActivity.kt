@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cameraExecutor = Executors.newSingleThreadExecutor()
+        sceneTransitionMode = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            .getString("scene_transition", "FADE") ?: "FADE"
         buildDashboard()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -191,6 +193,8 @@ class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("BUKA SCENE") { showSavedScenes() },
             LinearLayout.LayoutParams(dp(112), dp(38)))
+        sceneRow.addView(makeButton("TRANSISI") { chooseSceneTransition() },
+            LinearLayout.LayoutParams(dp(96), dp(38)).apply { marginStart = dp(6) })
         sceneScroll.addView(sceneRow)
         root.addView(sceneScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
@@ -249,7 +253,7 @@ class MainActivity : ComponentActivity() {
         layoutRow.addView(makeButton("ATUR CAM 2") { showRemotePreviewOptions() }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3) })
         root.addView(layoutRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val footer = TextView(this).apply {
-            text = "Geser elemen dengan jari • Rekaman lokal hingga 1080p"
+            text = "Geser elemen dengan jari • Rekaman komposit 720p"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(0xFF6E829D.toInt())
@@ -601,15 +605,44 @@ class MainActivity : ComponentActivity() {
         status.text = "Elemen overlay dihapus."
     }
 
-    private fun applyScene(scene: String) {
-        sceneOverlay.text = when (scene) {
-            "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
-            "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
-            "ISTIRAHAT" -> "DS GAME  •  ISTIRAHAT"
-            "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
-            else -> scene
+    private var sceneTransitionMode = "FADE"
+
+    private fun showSceneTransition(action: () -> Unit) {
+        if (sceneTransitionMode == "CUT" || !::previewFrame.isInitialized) {
+            action()
+            return
         }
-        status.text = "Scene preview: $scene"
+        previewFrame.animate().cancel()
+        previewFrame.animate().alpha(0.18f).setDuration(140).withEndAction {
+            action()
+            previewFrame.animate().alpha(1f).setDuration(220).start()
+        }.start()
+    }
+
+    private fun chooseSceneTransition() {
+        val options = arrayOf("FADE", "CUT")
+        val selected = if (sceneTransitionMode == "FADE") 0 else 1
+        AlertDialog.Builder(this).setTitle("Transisi antar scene")
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                sceneTransitionMode = options[which]
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("scene_transition", sceneTransitionMode).apply()
+                status.text = "Transisi scene: $sceneTransitionMode"
+                dialog.dismiss()
+            }.setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun applyScene(scene: String) {
+        showSceneTransition {
+            sceneOverlay.text = when (scene) {
+                "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
+                "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
+                "ISTIRAHAT" -> "DS GAME  •  ISTIRAHAT"
+                "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
+                else -> scene
+            }
+            status.text = "Scene preview: $scene"
+        }
     }
 
 
