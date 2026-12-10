@@ -1029,6 +1029,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleRecording() {
+        if (!isCompositedRecording &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Toast.makeText(this, "Izinkan mikrofon agar video memiliki suara.", Toast.LENGTH_LONG).show()
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            return
+        }
         if (isCompositedRecording) {
             isCompositedRecording = false
             networkHandler.removeCallbacks(compositorFrame)
