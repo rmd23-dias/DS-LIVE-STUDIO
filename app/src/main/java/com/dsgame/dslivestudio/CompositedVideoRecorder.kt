@@ -99,46 +99,16 @@ class CompositedVideoRecorder(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        try {
-            encoder?.signalEndOfInputStream()
-            val codec = encoder
-            if (codec != null) {
-                val info = MediaCodec.BufferInfo()
-                var done = false
-                while (!done) {
-                    val index = codec.dequeueOutputBuffer(info, 10_000)
-                    when {
-                        index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                            if (!muxerStarted) {
-                                trackIndex = muxer!!.addTrack(codec.outputFormat)
-                                muxer!!.start()
-                                muxerStarted = true
-                            }
-                        }
-                        index >= 0 -> {
-                            val buffer = codec.getOutputBuffer(index)!!
-                            if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
-                            if (info.size > 0 && muxerStarted) {
-                                buffer.position(info.offset)
-                                buffer.limit(info.offset + info.size)
-                                muxer!!.writeSampleData(trackIndex, buffer, info)
-                            }
-                            done = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                            codec.releaseOutputBuffer(index, false)
-                        }
-                    }
-                }
-            }
-        } finally {
-            try { encoder?.stop() } catch (_: Exception) { }
-            try { encoder?.release() } catch (_: Exception) { }
-            try { inputSurface?.release() } catch (_: Exception) { }
-            try { if (muxerStarted) muxer?.stop() } catch (_: Exception) { }
-            try { muxer?.release() } catch (_: Exception) { }
-            encoder = null
-            inputSurface = null
-            muxer = null
-        }
+        try { encoder?.signalEndOfInputStream() } catch (_: Exception) { }
+        try { drainThread?.join(10_000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        try { encoder?.stop() } catch (_: Exception) { }
+        try { encoder?.release() } catch (_: Exception) { }
+        try { inputSurface?.release() } catch (_: Exception) { }
+        try { if (muxerStarted) muxer?.stop() } catch (_: Exception) { }
+        try { muxer?.release() } catch (_: Exception) { }
+        encoder = null
+        inputSurface = null
+        muxer = null
         failure?.let { throw IllegalStateException("Video compositor failed", it) }
     }
 }
