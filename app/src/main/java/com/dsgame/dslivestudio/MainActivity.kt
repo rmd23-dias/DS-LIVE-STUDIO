@@ -6,13 +6,18 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import android.view.animation.TranslateAnimation
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import androidx.appcompat.app.AlertDialog
 import android.widget.Button
 import android.widget.LinearLayout
@@ -32,6 +37,8 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -39,6 +46,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
+    private lateinit var previewFrame: FrameLayout
     private lateinit var status: TextView
     private lateinit var sceneOverlay: TextView
     private lateinit var cameraExecutor: ExecutorService
@@ -46,6 +54,8 @@ class MainActivity : ComponentActivity() {
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var lensFacing = CameraSelector.LENS_FACING_BACK
+    private val overlayViews = mutableListOf<View>()
+    private var imageSizeDp = 112
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -54,6 +64,10 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         if (result[Manifest.permission.CAMERA] == true) startCamera()
         else status.text = "Izin kamera diperlukan untuk menggunakan studio."
+    }
+
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) addGalleryImage(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,94 +91,92 @@ class MainActivity : ComponentActivity() {
         val header = TextView(this).apply {
             text = "DS LIVE STUDIO\nDS GAME – RMD"
             textSize = 19f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(dp(4), dp(5), dp(4), dp(8))
         }
-        root.addView(header, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(header)
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        val previewFrame = FrameLayout(this)
+        previewFrame = FrameLayout(this).apply { clipChildren = false }
         previewFrame.addView(previewView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        sceneOverlay = TextView(this).apply {
-            text = "DS LIVE STUDIO"
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = GradientDrawable().apply {
-                setColor(0xCC071426.toInt())
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), 0xFF168BFF.toInt())
-            }
-        }
+        sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         ).apply { setMargins(dp(8), dp(8), dp(8), dp(12)) }
         previewFrame.addView(sceneOverlay, overlayParams)
+        enableDragging(sceneOverlay)
+        overlayViews.add(sceneOverlay)
         root.addView(previewFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
         val sceneScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            clipToPadding = false
             setPadding(0, dp(5), 0, dp(5))
         }
-        val sceneRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val sceneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("MULAI", "MATCH", "ISTIRAHAT", "HASIL").forEach { scene ->
-            val sceneButton = makeButton(scene) { applyScene(scene) }
-            sceneRow.addView(sceneButton, LinearLayout.LayoutParams(
-                dp(104), dp(38)
-            ).apply { marginEnd = dp(6) })
+            sceneRow.addView(makeButton(scene) { applyScene(scene) },
+                LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         }
-        val editOverlay = makeButton("EDIT TEKS") { editOverlayText() }
-        sceneRow.addView(editOverlay, LinearLayout.LayoutParams(dp(104), dp(38)))
+        sceneRow.addView(makeButton("EDIT TEKS") { editText(sceneOverlay) },
+            LinearLayout.LayoutParams(dp(104), dp(38)))
         sceneScroll.addView(sceneRow)
         root.addView(sceneScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+
+        val toolsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolsRow.addView(makeButton("+ TAMBAH TEKS") { promptAddText(false) },
+            LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("RUNNING TEXT") { promptAddText(true) },
+            LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("LOGO / GAMBAR") { imagePicker.launch(arrayOf("image/*")) },
+            LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("UKURAN LOGO") { chooseImageSize() },
+            LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("HAPUS TERAKHIR") { removeLastOverlay() },
+            LinearLayout.LayoutParams(dp(132), dp(42)))
+        toolsScroll.addView(toolsRow)
+        root.addView(toolsScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ))
+
         status = TextView(this).apply {
             text = "Menyiapkan kamera..."
             textSize = 12f
             maxLines = 2
             setTextColor(0xFF9DB5D1.toInt())
-            setPadding(dp(3), dp(6), dp(3), dp(6))
+            setPadding(dp(3), dp(5), dp(3), dp(5))
         }
-        root.addView(status, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(status)
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val switch = makeButton("GANTI KAMERA") { switchCamera() }
-        val record = makeButton("REKAM") { toggleRecording() }
-        controls.addView(switch, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-            marginEnd = dp(5)
-        })
-        controls.addView(record, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-            marginStart = dp(5)
-        })
+        controls.addView(makeButton("GANTI KAMERA") { switchCamera() },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        controls.addView(makeButton("REKAM") { toggleRecording() },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
         val footer = TextView(this).apply {
-            text = "Scene & overlay preview • Rekaman lokal hingga 1080p"
+            text = "Geser elemen dengan jari • Rekaman lokal hingga 1080p"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(0xFF6E829D.toInt())
-            setPadding(dp(2), dp(6), dp(2), dp(2))
+            setPadding(dp(2), dp(5), dp(2), dp(2))
             maxLines = 1
         }
         root.addView(footer)
@@ -173,7 +185,7 @@ class MainActivity : ComponentActivity() {
 
     private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 13f
+        textSize = 12f
         isAllCaps = false
         maxLines = 1
         minWidth = 0
@@ -182,9 +194,187 @@ class MainActivity : ComponentActivity() {
         minimumHeight = 0
         includeFontPadding = false
         setPadding(dp(3), 0, dp(3), 0)
-        setTextColor(0xFFFFFFFF.toInt())
+        setTextColor(Color.WHITE)
         setBackgroundColor(0xFF126BC5.toInt())
         setOnClickListener { action() }
+    }
+
+    private fun makeOverlayText(value: String, size: Float): TextView = TextView(this).apply {
+        text = value
+        textSize = size
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE)
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        background = GradientDrawable().apply {
+            setColor(0xCC071426.toInt())
+            cornerRadius = dp(8).toFloat()
+            setStroke(dp(1), 0xFF168BFF.toInt())
+        }
+        isClickable = true
+    }
+
+    private fun enableDragging(view: View) {
+        var downX = 0f
+        var downY = 0f
+        var startLeft = 0
+        var startTop = 0
+        view.setOnTouchListener { v, event ->
+            val params = v.layoutParams as? FrameLayout.LayoutParams
+                ?: return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startLeft = params.leftMargin
+                    startTop = params.topMargin
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downX).toInt()
+                    val dy = (event.rawY - downY).toInt()
+                    params.gravity = Gravity.TOP or Gravity.START
+                    params.leftMargin = (startLeft + dx).coerceIn(0, (previewFrame.width - v.width).coerceAtLeast(0))
+                    params.topMargin = (startTop + dy).coerceIn(0, (previewFrame.height - v.height).coerceAtLeast(0))
+                    v.layoutParams = params
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.performClick()
+                    true
+                }
+                else -> true
+            }
+        }
+        view.setOnLongClickListener {
+            if (view is TextView) editText(view)
+            else AlertDialog.Builder(this).setTitle("Gambar overlay")
+                .setItems(arrayOf("Hapus gambar")) { _, _ -> removeOverlay(view) }.show()
+            true
+        }
+    }
+
+    private fun promptAddText(running: Boolean) {
+        val input = EditText(this).apply { hint = if (running) "Teks berjalan..." else "Tulisan baru..." }
+        AlertDialog.Builder(this)
+            .setTitle(if (running) "Buat running text" else "Tambah tulisan")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("TAMBAH") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    val text = makeOverlayText(value, if (running) 15f else 17f)
+                    val params = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        if (running) Gravity.BOTTOM or Gravity.START else Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    ).apply {
+                        leftMargin = dp(12)
+                        topMargin = if (running) previewFrame.height - dp(55) else dp(14 + overlayViews.size * 42)
+                    }
+                    previewFrame.addView(text, params)
+                    overlayViews.add(text)
+                    enableDragging(text)
+                    if (running) startMarquee(text)
+                    status.text = if (running) "Running text ditambahkan • tahan lama untuk edit" else "Tulisan ditambahkan • geser untuk mengatur posisi"
+                }
+            }.show()
+    }
+
+    private fun startMarquee(view: TextView) {
+        view.post {
+            val distance = previewFrame.width + view.width
+            if (distance <= 0) return@post
+            val anim = TranslateAnimation(
+                0f, -distance.toFloat(), 0f, 0f
+            ).apply {
+                duration = 9000
+                repeatCount = TranslateAnimation.INFINITE
+                repeatMode = TranslateAnimation.RESTART
+            }
+            view.startAnimation(anim)
+        }
+    }
+
+    private fun editText(view: TextView) {
+        val input = EditText(this).apply {
+            setText(view.text)
+            setSelection(text.length)
+            hint = "Masukkan tulisan"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Edit tulisan")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setNeutralButton("HAPUS") { _, _ -> removeOverlay(view) }
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    view.text = value
+                    if (view.tag == "running") {
+                        view.clearAnimation()
+                        startMarquee(view)
+                    }
+                    status.text = "Tulisan diperbarui."
+                }
+            }.show()
+    }
+
+    private fun addGalleryImage(uri: Uri) {
+        try {
+            val input = contentResolver.openInputStream(uri) ?: return
+            val file = File(filesDir, "overlay_${System.currentTimeMillis()}.img")
+            input.use { source -> FileOutputStream(file).use { target -> source.copyTo(target) } }
+            val image = ImageView(this).apply {
+                setImageURI(Uri.fromFile(file))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = GradientDrawable().apply {
+                    setColor(0x55000000)
+                    cornerRadius = dp(5).toFloat()
+                }
+            }
+            val params = FrameLayout.LayoutParams(dp(imageSizeDp), dp(imageSizeDp),
+                Gravity.TOP or Gravity.START).apply {
+                leftMargin = dp(12)
+                topMargin = dp(12)
+            }
+            previewFrame.addView(image, params)
+            overlayViews.add(image)
+            enableDragging(image)
+            status.text = "Gambar ditambahkan • geser dengan jari • tahan lama untuk hapus"
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal membuka gambar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun chooseImageSize() {
+        val sizes = arrayOf("Kecil (80 dp)", "Sedang (112 dp)", "Besar (160 dp)", "Ekstra besar (200 dp)")
+        AlertDialog.Builder(this).setTitle("Ukuran logo/gambar")
+            .setItems(sizes) { _, which ->
+                imageSizeDp = listOf(80, 112, 160, 200)[which]
+                overlayViews.filterIsInstance<ImageView>().forEach { image ->
+                    image.layoutParams = image.layoutParams.apply {
+                        width = dp(imageSizeDp)
+                        height = dp(imageSizeDp)
+                    }
+                }
+                status.text = "Ukuran gambar diperbarui."
+            }.show()
+    }
+
+    private fun removeLastOverlay() {
+        val view = overlayViews.lastOrNull()
+        if (view == null || view === sceneOverlay) {
+            Toast.makeText(this, "Tidak ada elemen tambahan untuk dihapus.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        removeOverlay(view)
+    }
+
+    private fun removeOverlay(view: View) {
+        if (view === sceneOverlay) return
+        view.clearAnimation()
+        previewFrame.removeView(view)
+        overlayViews.remove(view)
+        status.text = "Elemen overlay dihapus."
     }
 
     private fun applyScene(scene: String) {
@@ -198,26 +388,6 @@ class MainActivity : ComponentActivity() {
         status.text = "Scene preview: $scene"
     }
 
-    private fun editOverlayText() {
-        val input = EditText(this).apply {
-            setText(sceneOverlay.text)
-            setSelection(text.length)
-            hint = "Masukkan teks overlay"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Ubah teks overlay")
-            .setView(input)
-            .setNegativeButton("BATAL", null)
-            .setPositiveButton("SIMPAN") { _, _ ->
-                val value = input.text.toString().trim()
-                if (value.isNotEmpty()) {
-                    sceneOverlay.text = value
-                    status.text = "Teks overlay diperbarui."
-                }
-            }
-            .show()
-    }
-
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -229,8 +399,7 @@ class MainActivity : ComponentActivity() {
                 val recorder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.fromOrderedList(
                         listOf(Quality.FHD, Quality.HD, Quality.SD)
-                    ))
-                    .build()
+                    )).build()
                 videoCapture = VideoCapture.withOutput(recorder)
                 bindUseCases(preview)
                 status.text = "Kamera aktif • kualitas FHD jika didukung perangkat"
