@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.util.Size
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -32,6 +36,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.MediaStoreOutputOptions
@@ -58,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var cameraExecutor: ExecutorService
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
+    private var imageAnalysis: ImageAnalysis? = null
     private var recording: Recording? = null
     private var compositorRecorder: CompositedVideoRecorder? = null
     private var compositorOutputUri: Uri? = null
@@ -516,23 +523,6 @@ class MainActivity : ComponentActivity() {
             networkServer = LanCameraServer(8765) { latestJpeg }.also { it.start() }
             val ip = localIpv4Address() ?: "IP tidak ditemukan"
             status.text = "KAMERA JARINGAN AKTIF • Wi-Fi sama • http://$ip:8765"
-            val capture = object : Runnable {
-                override fun run() {
-                    try {
-                        if (previewView.width > 0 && previewView.height > 0) {
-                            val bitmap = previewView.bitmap
-                            if (bitmap != null) {
-                                val out = java.io.ByteArrayOutputStream()
-                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, out)
-                                latestJpeg = out.toByteArray()
-                                bitmap.recycle()
-                            }
-                        }
-                    } catch (_: Exception) { }
-                    if (networkServer != null) networkHandler.postDelayed(this, 180)
-                }
-            }
-            networkHandler.post(capture)
             AlertDialog.Builder(this).setTitle("HP ini menjadi kamera jaringan")
                 .setMessage("Hubungkan HP utama ke Wi-Fi yang sama.\nAlamat kamera:\nhttp://$ip:8765\n\nPada HP studio, tekan CAMERA 2 atau CAMERA 3 lalu masukkan alamat IP ini.")
                 .setPositiveButton("OK", null).show()
@@ -633,6 +623,19 @@ class MainActivity : ComponentActivity() {
                         listOf(Quality.FHD, Quality.HD, Quality.SD)
                     )).build()
                 videoCapture = VideoCapture.withOutput(recorder)
+                imageAnalysis = ImageAnalysis.Builder()
+                    .setTargetResolution(Size(640, 360))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build().also { analysis ->
+                        analysis.setAnalyzer(cameraExecutor) { image ->
+                            try {
+                                if (networkServer != null) latestJpeg = imageProxyToJpeg(image)
+                            } catch (_: Exception) {
+                            } finally {
+                                image.close()
+                            }
+                        }
+                    }
                 bindUseCases(preview)
                 status.text = "Kamera aktif • kualitas FHD jika didukung perangkat"
             } catch (e: Exception) {
@@ -641,11 +644,42 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    private fun imageProxyToJpeg(image: ImageProxy): ByteArray {
+        val width = image.width
+        val height = image.height
+        val ySize = width * height
+        val nv21 = ByteArray(ySize + ySize / 2)
+        val y = image.planes[0]
+        val u = image.planes[1]
+        val v = image.planes[2]
+        var outputOffset = 0
+        for (row in 0 until height) {
+            val rowOffset = row * y.rowStride
+            for (col in 0 until width) {
+                nv21[outputOffset++] = y.buffer.get(rowOffset + col * y.pixelStride)
+            }
+        }
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        for (row in 0 until chromaHeight) {
+            for (col in 0 until chromaWidth) {
+                val vuIndex = row * v.rowStride + col * v.pixelStride
+                val uIndex = row * u.rowStride + col * u.pixelStride
+                nv21[outputOffset++] = v.buffer.get(vuIndex)
+                nv21[outputOffset++] = u.buffer.get(uIndex)
+            }
+        }
+        val output = java.io.ByteArrayOutputStream()
+        YuvImage(nv21, ImageFormat.NV21, width, height, null)
+            .compressToJpeg(Rect(0, 0, width, height), 70, output)
+        return output.toByteArray()
+    }
+
     private fun bindUseCases(preview: Preview) {
         val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
         try {
             cameraProvider?.unbindAll()
-            cameraProvider?.bindToLifecycle(this, selector, preview, videoCapture)
+            cameraProvider?.bindToLifecycle(this, selector, preview, videoCapture, imageAnalysis)
         } catch (e: Exception) {
             status.text = "Tidak dapat mengaktifkan kamera ini."
         }
