@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
     private var recording: Recording? = null
     private var lensFacing = CameraSelector.LENS_FACING_BACK
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -59,17 +61,22 @@ class MainActivity : ComponentActivity() {
     private fun buildDashboard() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 18)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(0xFF080D18.toInt())
+            clipChildren = false
+            clipToPadding = false
         }
         val header = TextView(this).apply {
             text = "DS LIVE STUDIO\nDS GAME – RMD"
-            textSize = 22f
+            textSize = 19f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            setPadding(8, 12, 8, 18)
+            includeFontPadding = false
+            setPadding(dp(4), dp(5), dp(4), dp(8))
         }
-        root.addView(header)
+        root.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
@@ -78,23 +85,36 @@ class MainActivity : ComponentActivity() {
         ))
         status = TextView(this).apply {
             text = "Menyiapkan kamera..."
-            textSize = 14f
-            setTextColor(0xFF9DB5D1.toInt())
-            setPadding(4, 12, 4, 12)
-        }
-        root.addView(status)
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val switch = makeButton("Ganti Kamera") { switchCamera() }
-        val record = makeButton("REKAM") { toggleRecording() }
-        controls.addView(switch, LinearLayout.LayoutParams(0, 56, 1f).apply { marginEnd = 6 })
-        controls.addView(record, LinearLayout.LayoutParams(0, 56, 1f).apply { marginStart = 6 })
-        root.addView(controls)
-        val footer = TextView(this).apply {
-            text = "Kamera + rekaman lokal • Target hingga 1080p\nRTMP, screen capture & input HDMI menyusul"
             textSize = 12f
+            maxLines = 2
+            setTextColor(0xFF9DB5D1.toInt())
+            setPadding(dp(3), dp(6), dp(3), dp(6))
+        }
+        root.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val switch = makeButton("GANTI KAMERA") { switchCamera() }
+        val record = makeButton("REKAM") { toggleRecording() }
+        controls.addView(switch, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            marginEnd = dp(5)
+        })
+        controls.addView(record, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            marginStart = dp(5)
+        })
+        root.addView(controls, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ))
+        val footer = TextView(this).apply {
+            text = "Rekaman lokal • Target hingga 1080p"
+            textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(0xFF6E829D.toInt())
-            setPadding(4, 16, 4, 4)
+            setPadding(dp(2), dp(6), dp(2), dp(2))
+            maxLines = 1
         }
         root.addView(footer)
         setContentView(root)
@@ -102,6 +122,17 @@ class MainActivity : ComponentActivity() {
 
     private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
+        textSize = 13f
+        isAllCaps = false
+        maxLines = 1
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        includeFontPadding = false
+        setPadding(dp(3), 0, dp(3), 0)
+        insetTop = 0
+        insetBottom = 0
         setTextColor(0xFFFFFFFF.toInt())
         setBackgroundColor(0xFF126BC5.toInt())
         setOnClickListener { action() }
@@ -122,7 +153,7 @@ class MainActivity : ComponentActivity() {
                     .build()
                 videoCapture = VideoCapture.withOutput(recorder)
                 bindUseCases(preview)
-                status.text = "Kamera aktif • kualitas rekaman FHD jika didukung perangkat"
+                status.text = "Kamera aktif • kualitas FHD jika didukung perangkat"
             } catch (e: Exception) {
                 status.text = "Kamera gagal dibuka: ${e.localizedMessage}"
             }
@@ -177,7 +208,7 @@ class MainActivity : ComponentActivity() {
         }
         recording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
             when (event) {
-                is VideoRecordEvent.Start -> status.text = "● MEREKAM • tersimpan di Movies/DS Live Studio"
+                is VideoRecordEvent.Start -> status.text = "● MEREKAM • Movies/DS Live Studio"
                 is VideoRecordEvent.Finalize -> {
                     recording = null
                     status.text = if (!event.hasError()) "Rekaman berhasil disimpan." else "Rekaman gagal: ${event.error}"
