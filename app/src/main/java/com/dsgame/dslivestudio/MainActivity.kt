@@ -7,6 +7,12 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
@@ -56,6 +62,12 @@ class MainActivity : ComponentActivity() {
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private val overlayViews = mutableListOf<View>()
     private var imageSizeDp = 112
+    private lateinit var remotePreview: ImageView
+    private var networkServer: LanCameraServer? = null
+    private val networkHandler = Handler(Looper.getMainLooper())
+    @Volatile private var latestJpeg: ByteArray? = null
+    @Volatile private var remoteActive = false
+    private var remoteThread: Thread? = null
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -104,6 +116,8 @@ class MainActivity : ComponentActivity() {
         previewFrame.addView(previewView, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        remotePreview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE; setBackgroundColor(Color.BLACK) }
+        previewFrame.addView(remotePreview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -137,6 +151,8 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(2), 0, dp(4))
         }
         val toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        toolsRow.addView(makeButton("KAMERA HP INI") { toggleNetworkCamera() },
+            LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("+ TAMBAH TEKS") { promptAddText(false) },
             LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("RUNNING TEXT") { promptAddText(true) },
@@ -160,6 +176,11 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(3), dp(5), dp(3), dp(5))
         }
         root.addView(status)
+        val cameraRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        cameraRow.addView(makeButton("CAMERA 1") { stopRemoteCamera(); status.text = "Camera 1 • kamera HP utama" }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+        cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginHorizontal = dp(2) })
+        cameraRow.addView(makeButton("CAMERA 3") { connectRemoteCamera(3) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+        root.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -385,6 +406,106 @@ class MainActivity : ComponentActivity() {
         status.text = "Scene preview: $scene"
     }
 
+
+    private fun toggleNetworkCamera() {
+        if (networkServer != null) {
+            networkHandler.removeCallbacksAndMessages(null)
+            networkServer?.stop()
+            networkServer = null
+            latestJpeg = null
+            status.text = "Mode kamera jaringan dimatikan."
+            return
+        }
+        try {
+            networkServer = LanCameraServer(8765) { latestJpeg }.also { it.start() }
+            val ip = localIpv4Address() ?: "IP tidak ditemukan"
+            status.text = "KAMERA JARINGAN AKTIF • Wi-Fi sama • http://$ip:8765"
+            val capture = object : Runnable {
+                override fun run() {
+                    try {
+                        if (previewView.width > 0 && previewView.height > 0) {
+                            val bitmap = previewView.bitmap
+                            if (bitmap != null) {
+                                val out = java.io.ByteArrayOutputStream()
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, out)
+                                latestJpeg = out.toByteArray()
+                                bitmap.recycle()
+                            }
+                        }
+                    } catch (_: Exception) { }
+                    if (networkServer != null) networkHandler.postDelayed(this, 180)
+                }
+            }
+            networkHandler.post(capture)
+            AlertDialog.Builder(this).setTitle("HP ini menjadi kamera jaringan")
+                .setMessage("Hubungkan HP utama ke Wi-Fi yang sama.\nAlamat kamera:\nhttp://$ip:8765\n\nPada HP studio, tekan CAMERA 2 atau CAMERA 3 lalu masukkan alamat IP ini.")
+                .setPositiveButton("OK", null).show()
+        } catch (e: Exception) {
+            networkServer = null
+            status.text = "Gagal memulai kamera jaringan: \${e.localizedMessage}"
+        }
+    }
+
+    private fun localIpv4Address(): String? {
+        return try {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+        } catch (_: Exception) { null }
+    }
+
+    private fun connectRemoteCamera(number: Int) {
+        val input = EditText(this).apply { hint = "Contoh: 192.168.1.25"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Sambungkan CAMERA $number")
+            .setMessage("Masukkan alamat IP HP kamera yang menjalankan mode KAMERA HP INI.")
+            .setView(input).setNegativeButton("BATAL", null)
+            .setPositiveButton("SAMBUNG") { _, _ ->
+                val host = input.text.toString().trim().removePrefix("http://").removeSuffix("/")
+                if (host.isNotBlank()) startRemotePreview(host, number)
+            }.show()
+    }
+
+    private fun startRemotePreview(host: String, number: Int) {
+        stopRemoteCamera()
+        remoteActive = true
+        remotePreview.visibility = View.VISIBLE
+        previewView.visibility = View.GONE
+        status.text = "Menghubungkan CAMERA $number ke $host..."
+        remoteThread = Thread {
+            while (remoteActive) {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL("http://$host:8765/snapshot").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 2500
+                        readTimeout = 2500
+                        useCaches = false
+                    }
+                    val bytes = connection.inputStream.use { it.readBytes() }
+                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    if (bitmap != null) runOnUiThread {
+                        if (remoteActive) {
+                            remotePreview.setImageBitmap(bitmap)
+                            status.text = "CAMERA $number TERHUBUNG • $host • jaringan lokal"
+                        } else bitmap.recycle()
+                    }
+                } catch (_: Exception) {
+                    runOnUiThread { if (remoteActive) status.text = "CAMERA $number terputus / belum dapat dijangkau." }
+                    try { Thread.sleep(700) } catch (_: InterruptedException) { }
+                } finally { connection?.disconnect() }
+                try { Thread.sleep(100) } catch (_: InterruptedException) { }
+            }
+        }.also { it.start() }
+    }
+
+    private fun stopRemoteCamera() {
+        remoteActive = false
+        remoteThread?.interrupt()
+        remoteThread = null
+        remotePreview.setImageDrawable(null)
+        remotePreview.visibility = View.GONE
+        previewView.visibility = View.VISIBLE
+    }
+
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -466,6 +587,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         recording?.stop()
+        stopRemoteCamera()
+        networkHandler.removeCallbacksAndMessages(null)
+        networkServer?.stop()
+        networkServer = null
         cameraExecutor.shutdown()
         super.onDestroy()
     }
