@@ -46,16 +46,16 @@ class LanCameraServer(
                 val output = BufferedOutputStream(client.getOutputStream())
                 if (path == "/") {
                     val body = "DS LIVE STUDIO LAN CAMERA READY".toByteArray()
-                    output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                     output.write(body)
                 } else if (path == "/snapshot") {
                     val body = frameProvider()
                     if (body == null) {
                         val msg = "Camera frame not ready".toByteArray()
-                        output.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: \${msg.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        output.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: ${msg.size}\r\nConnection: close\r\n\r\n".toByteArray())
                         output.write(msg)
                     } else {
-                        output.write("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: \${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray())
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray())
                         output.write(body)
                     }
                 } else {
