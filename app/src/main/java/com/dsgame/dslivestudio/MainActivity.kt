@@ -225,8 +225,8 @@ class MainActivity : ComponentActivity() {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
                     downY = event.rawY
-                    startLeft = params.leftMargin
-                    startTop = params.topMargin
+                    startLeft = v.left
+                    startTop = v.top
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
