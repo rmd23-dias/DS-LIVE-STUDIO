@@ -59,6 +59,17 @@ class MainActivity : ComponentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
+    private var compositorRecorder: CompositedVideoRecorder? = null
+    private var compositorOutputUri: Uri? = null
+    private var compositorTempFile: File? = null
+    private var isCompositedRecording = false
+    private val compositorFrame = object : Runnable {
+        override fun run() {
+            if (!isCompositedRecording) return
+            compositorRecorder?.drawFrame { canvas -> previewFrame.draw(canvas) }
+            networkHandler.postDelayed(this, 50)
+        }
+    }
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private val overlayViews = mutableListOf<View>()
     private var imageSizeDp = 112
@@ -626,41 +637,58 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleRecording() {
-        val capture = videoCapture ?: run {
-            Toast.makeText(this, "Kamera belum siap.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (recording != null) {
-            recording?.stop()
-            recording = null
-            status.text = "Menyimpan rekaman..."
-            return
-        }
-        val name = "DS_LIVE_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis()) + ".mp4"
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/DS Live Studio")
-        }
-        val output = MediaStoreOutputOptions.Builder(
-            contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        ).setContentValues(values).build()
-        var pending = capture.output.prepareRecording(this, output)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            pending = pending.withAudioEnabled()
-        }
-        recording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
-            when (event) {
-                is VideoRecordEvent.Start -> status.text = "● MEREKAM • Movies/DS Live Studio"
-                is VideoRecordEvent.Finalize -> {
-                    recording = null
-                    status.text = if (!event.hasError()) "Rekaman berhasil disimpan." else "Rekaman gagal: ${event.error}"
-                    Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        if (isCompositedRecording) {
+            isCompositedRecording = false
+            networkHandler.removeCallbacks(compositorFrame)
+            status.text = "Menyelesaikan video gabungan..."
+            val recorder = compositorRecorder
+            val temp = compositorTempFile
+            val uri = compositorOutputUri
+            compositorRecorder = null
+            Thread {
+                try {
+                    recorder?.stop()
+                    if (temp == null || uri == null) throw IllegalStateException("Lokasi video tidak tersedia")
+                    contentResolver.openOutputStream(uri, "w")?.use { output ->
+                        temp.inputStream().use { input -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Tidak dapat menyimpan video")
+                    temp.delete()
+                    runOnUiThread { status.text = "Video gabungan berhasil disimpan • Movies/DS Live Studio"; Toast.makeText(this, "Video berhasil disimpan.", Toast.LENGTH_LONG).show() }
+                } catch (e: Exception) {
+                    uri?.let { contentResolver.delete(it, null, null) }
+                    runOnUiThread { status.text = "Gagal membuat video: ${e.localizedMessage}"; Toast.makeText(this, status.text, Toast.LENGTH_LONG).show() }
                 }
+            }.start()
+            return
+        }
+        if (previewFrame.width <= 0 || previewFrame.height <= 0) {
+            Toast.makeText(this, "Preview belum siap.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val name = "DS_LIVE_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis()) + ".mp4"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/DS Live Studio")
             }
+            compositorOutputUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Tidak dapat membuat file video")
+            compositorTempFile = File(cacheDir, "composited_${System.currentTimeMillis()}.mp4")
+            compositorRecorder = CompositedVideoRecorder(compositorTempFile!!)
+            compositorRecorder!!.start()
+            isCompositedRecording = true
+            networkHandler.post(compositorFrame)
+            status.text = "● MEREKAM VIDEO GABUNGAN • kamera + logo + tulisan"
+        } catch (e: Exception) {
+            isCompositedRecording = false
+            compositorRecorder = null
+            compositorOutputUri?.let { contentResolver.delete(it, null, null) }
+            compositorOutputUri = null
+            status.text = "Gagal memulai rekaman: ${e.localizedMessage}"
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
         }
     }
-
     override fun onDestroy() {
         recording?.stop()
         stopRemoteCamera()
