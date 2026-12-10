@@ -245,12 +245,7 @@ class MainActivity : ComponentActivity() {
                 else -> true
             }
         }
-        view.setOnLongClickListener {
-            if (view is TextView) editText(view)
-            else AlertDialog.Builder(this).setTitle("Gambar overlay")
-                .setItems(arrayOf("Hapus gambar")) { _, _ -> removeOverlay(view) }.show()
-            true
-        }
+        
     }
 
     private fun promptAddText(running: Boolean) {
@@ -263,6 +258,8 @@ class MainActivity : ComponentActivity() {
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
                     val text = makeOverlayText(value, if (running) 15f else 17f)
+                    if (running) text.tag = "running"
+                    text.setOnClickListener { editText(text) }
                     val params = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         if (running) Gravity.BOTTOM or Gravity.START else Gravity.TOP or Gravity.CENTER_HORIZONTAL
