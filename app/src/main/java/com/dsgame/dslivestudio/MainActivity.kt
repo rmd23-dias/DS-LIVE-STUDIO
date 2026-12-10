@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity() {
     private var compositorOutputUri: Uri? = null
     private var compositorTempFile: File? = null
     private var isCompositedRecording = false
+    private var recordingWidth = 1280
+    private var recordingHeight = 720
+    private var recordingBitrate = 4_000_000
     private val compositorFrame = object : Runnable {
         override fun run() {
             if (!isCompositedRecording) return
@@ -119,6 +122,12 @@ class MainActivity : ComponentActivity() {
         cameraExecutor = Executors.newSingleThreadExecutor()
         sceneTransitionMode = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
             .getString("scene_transition", "FADE") ?: "FADE"
+        val qualityPrefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        if (qualityPrefs.getString("recording_quality", "720p") == "1080p") {
+            recordingWidth = 1920
+            recordingHeight = 1080
+            recordingBitrate = 8_000_000
+        }
         buildDashboard()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -246,6 +255,11 @@ class MainActivity : ComponentActivity() {
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+        val qualityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        qualityRow.addView(makeButton("KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p") {
+            showRecordingQualityOptions()
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        root.addView(qualityRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val layoutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         layoutRow.addView(makeButton("PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
         layoutRow.addView(makeButton("SPLIT") { setCameraLayout("SPLIT") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(1); marginEnd = dp(1) })
@@ -968,6 +982,36 @@ class MainActivity : ComponentActivity() {
         status.text = if (lensFacing == CameraSelector.LENS_FACING_BACK) "Kamera belakang aktif" else "Kamera depan aktif"
     }
 
+    private fun showRecordingQualityOptions() {
+        if (isCompositedRecording) {
+            Toast.makeText(this, "Hentikan rekaman sebelum mengubah kualitas.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val options = arrayOf("720p • lebih ringan (4 Mbps)", "1080p • lebih tajam (8 Mbps)")
+        AlertDialog.Builder(this)
+            .setTitle("Kualitas rekaman")
+            .setItems(options) { _, which ->
+                val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                if (which == 0) {
+                    recordingWidth = 1280
+                    recordingHeight = 720
+                    recordingBitrate = 4_000_000
+                    prefs.putString("recording_quality", "720p")
+                } else {
+                    recordingWidth = 1920
+                    recordingHeight = 1080
+                    recordingBitrate = 8_000_000
+                    prefs.putString("recording_quality", "1080p")
+                }
+                prefs.apply()
+                status.text = "Kualitas rekaman: " + if (recordingHeight == 1080) "1080p" else "720p"
+                Toast.makeText(this, status.text, Toast.LENGTH_SHORT).show()
+                buildDashboard()
+            }
+            .setNegativeButton("BATAL", null)
+            .show()
+    }
+
     private fun toggleRecording() {
         if (isCompositedRecording) {
             isCompositedRecording = false
@@ -1007,7 +1051,7 @@ class MainActivity : ComponentActivity() {
             compositorOutputUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Tidak dapat membuat file video")
             compositorTempFile = File(cacheDir, "composited_${System.currentTimeMillis()}.mp4")
-            compositorRecorder = CompositedVideoRecorder(compositorTempFile!!)
+            compositorRecorder = CompositedVideoRecorder(compositorTempFile!!, recordingWidth, recordingHeight, recordingBitrate)
             compositorRecorder!!.start()
             isCompositedRecording = true
             networkHandler.post(compositorFrame)
