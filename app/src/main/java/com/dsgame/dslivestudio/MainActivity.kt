@@ -182,8 +182,6 @@ class MainActivity : ComponentActivity() {
         minimumHeight = 0
         includeFontPadding = false
         setPadding(dp(3), 0, dp(3), 0)
-        insetTop = 0
-        insetBottom = 0
         setTextColor(0xFFFFFFFF.toInt())
         setBackgroundColor(0xFF126BC5.toInt())
         setOnClickListener { action() }
