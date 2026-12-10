@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.Inet4Address
@@ -76,6 +77,8 @@ class MainActivity : ComponentActivity() {
     private var recordingHeight = 720
     private var recordingBitrate = 4_000_000
     private lateinit var qualityButton: Button
+    private var recordingStartedAt = 0L
+    private var recordingLastShownSecond = -1L
     private val compositorFrame = object : Runnable {
         override fun run() {
             if (!isCompositedRecording) return
@@ -88,6 +91,17 @@ class MainActivity : ComponentActivity() {
                 canvas.translate((canvas.width / scale - frameWidth) / 2f, (canvas.height / scale - frameHeight) / 2f)
                 previewFrame.draw(canvas)
                 canvas.restoreToCount(save)
+            }
+            if (isCompositedRecording) {
+                val elapsed = ((SystemClock.elapsedRealtime() - recordingStartedAt) / 1000L).coerceAtLeast(0L)
+                if (elapsed != recordingLastShownSecond) {
+                    recordingLastShownSecond = elapsed
+                    val hours = elapsed / 3600
+                    val minutes = (elapsed % 3600) / 60
+                    val seconds = elapsed % 60
+                    val quality = if (recordingHeight == 1080) "1080p" else "720p"
+                    status.text = "● REC %02d:%02d:%02d • %s".format(Locale.US, hours, minutes, seconds, quality)
+                }
             }
             networkHandler.postDelayed(this, 50)
         }
@@ -1056,8 +1070,10 @@ class MainActivity : ComponentActivity() {
             compositorRecorder = CompositedVideoRecorder(compositorTempFile!!, recordingWidth, recordingHeight, recordingBitrate)
             compositorRecorder!!.start()
             isCompositedRecording = true
+            recordingStartedAt = SystemClock.elapsedRealtime()
+            recordingLastShownSecond = -1L
             networkHandler.post(compositorFrame)
-            status.text = "● MEREKAM VIDEO GABUNGAN • kamera + logo + tulisan"
+            status.text = "● REC 00:00:00 • " + if (recordingHeight == 1080) "1080p" else "720p"
         } catch (e: Exception) {
             isCompositedRecording = false
             compositorRecorder = null
