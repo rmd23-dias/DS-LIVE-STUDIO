@@ -147,8 +147,10 @@ class MainActivity : ComponentActivity() {
         previewFrame.addView(sceneOverlay, overlayParams)
         enableDragging(sceneOverlay)
         overlayViews.add(sceneOverlay)
+        // Keep the preview at a practical height so camera and recording controls
+        // remain visible on smaller Android screens without being pushed off-screen.
         root.addView(previewFrame, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
         ))
 
         val sceneScroll = HorizontalScrollView(this).apply {
