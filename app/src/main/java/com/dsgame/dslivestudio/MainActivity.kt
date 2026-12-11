@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private var microphoneMuted = false
     private var rtmpStream: RtmpStream? = null
     private var studioVideoSource: StudioVideoSource? = null
+    private var liveMicrophoneSource: MicrophoneSource? = null
     @Volatile private var isLiveStreaming = false
     private lateinit var liveButton: Button
     private val liveFrame = object : Runnable {
@@ -1113,11 +1114,13 @@ class MainActivity : ComponentActivity() {
         }
         try {
             val source = StudioVideoSource()
-            val stream = RtmpStream(this, this, source, MicrophoneSource())
+            val micSource = MicrophoneSource()
+            val stream = RtmpStream(this, this, source, micSource)
             val prepared = stream.prepareVideo(1280, 720, 2_500_000, 15, 2, 0) &&
                 stream.prepareAudio(44100, false, 64000, true, true)
             if (!prepared) throw IllegalStateException("Encoder video/audio tidak dapat disiapkan")
             studioVideoSource = source
+            liveMicrophoneSource = micSource
             rtmpStream = stream
             isLiveStreaming = true
             stream.startStream(endpoint)
@@ -1130,6 +1133,7 @@ class MainActivity : ComponentActivity() {
             try { rtmpStream?.release() } catch (_: Exception) { }
             rtmpStream = null
             studioVideoSource = null
+            liveMicrophoneSource = null
             status.text = "Gagal memulai LIVE: ${e.localizedMessage}"
             Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
         }
@@ -1141,6 +1145,7 @@ class MainActivity : ComponentActivity() {
         try { rtmpStream?.release() } catch (_: Exception) { }
         rtmpStream = null
         studioVideoSource = null
+        liveMicrophoneSource = null
         liveButton.text = "PENGATURAN LIVE / MULAI"
         status.text = "Siaran LIVE dihentikan."
     }
@@ -1156,6 +1161,7 @@ class MainActivity : ComponentActivity() {
     private fun toggleMicrophoneMute() {
         microphoneMuted = !microphoneMuted
         compositorRecorder?.setMicrophoneMuted(microphoneMuted)
+        if (microphoneMuted) liveMicrophoneSource?.mute() else liveMicrophoneSource?.unMute()
         microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
         status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
     }
