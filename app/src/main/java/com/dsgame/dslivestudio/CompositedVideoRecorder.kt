@@ -48,6 +48,11 @@ class CompositedVideoRecorder(
     @Volatile private var videoFormat: MediaFormat? = null
     @Volatile private var audioFormat: MediaFormat? = null
     @Volatile private var failure: Throwable? = null
+    @Volatile private var microphoneMuted = false
+
+    fun setMicrophoneMuted(muted: Boolean) {
+        microphoneMuted = muted
+    }
 
     fun start() {
         output.parentFile?.mkdirs()
@@ -136,6 +141,7 @@ class CompositedVideoRecorder(
                 val read = recorder.read(pcm, 0, minOf(pcm.size, input.remaining()), AudioRecord.READ_BLOCKING)
                 if (read > 0) {
                     if (firstPresentationTimeUs == 0L) firstPresentationTimeUs = System.nanoTime() / 1_000L
+                    if (microphoneMuted) java.util.Arrays.fill(pcm, 0, read, 0.toByte())
                     input.put(pcm, 0, read)
                     val pts = firstPresentationTimeUs + samplesFed * 1_000_000L / sampleRate
                     codec.queueInputBuffer(inputIndex, 0, read, pts, 0)
