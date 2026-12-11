@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
@@ -34,6 +36,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.library.rtmp.RtmpStream
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -79,6 +84,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var qualityButton: Button
     private lateinit var microphoneButton: Button
     private var microphoneMuted = false
+    private var rtmpStream: RtmpStream? = null
+    private var studioVideoSource: StudioVideoSource? = null
+    @Volatile private var isLiveStreaming = false
+    private lateinit var liveButton: Button
+    private val liveFrame = object : Runnable {
+        override fun run() {
+            if (!isLiveStreaming) return
+            try {
+                val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(Color.BLACK)
+                val fw = previewFrame.width.coerceAtLeast(1)
+                val fh = previewFrame.height.coerceAtLeast(1)
+                val scale = minOf(1280f / fw, 720f / fh)
+                val save = canvas.save()
+                canvas.scale(scale, scale)
+                canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
+                previewFrame.draw(canvas)
+                canvas.restoreToCount(save)
+                studioVideoSource?.updateFrame(bitmap) ?: bitmap.recycle()
+            } catch (_: Exception) { }
+            if (isLiveStreaming) networkHandler.postDelayed(this, 66)
+        }
+    }
     private var recordingStartedAt = 0L
     private var recordingLastShownSecond = -1L
     private val compositorFrame = object : Runnable {
@@ -275,6 +304,10 @@ class MainActivity : ComponentActivity() {
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+        val liveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        liveButton = makeButton("PENGATURAN LIVE / MULAI") { showLiveSettings() }
+        liveRow.addView(liveButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(liveRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         val qualityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         qualityButton = makeButton("KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p") {
             showRecordingQualityOptions()
@@ -1033,6 +1066,93 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    private fun showLiveSettings() {
+        if (isLiveStreaming) {
+            stopLiveStream()
+            return
+        }
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val server = EditText(this).apply { hint = "rtmp://a.rtmp.youtube.com/live2"; setSingleLine(true); setText(prefs.getString("rtmp_server", "rtmp://a.rtmp.youtube.com/live2")) }
+        val key = EditText(this).apply { hint = "Tempel Stream Key YouTube"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(prefs.getString("rtmp_key", "")) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)); addView(server); addView(key) }
+        AlertDialog.Builder(this).setTitle("YouTube Live • RTMP")
+            .setMessage("Ambil URL server dan Stream Key dari YouTube Studio. Jangan bagikan Stream Key kepada orang lain.")
+            .setView(layout).setNegativeButton("BATAL", null)
+            .setNeutralButton("SIMPAN", null)
+            .setPositiveButton("MULAI LIVE", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        prefs.edit().putString("rtmp_server", server.text.toString().trim()).putString("rtmp_key", key.text.toString().trim()).apply()
+                        Toast.makeText(this, "Pengaturan RTMP disimpan di HP.", Toast.LENGTH_SHORT).show()
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val base = server.text.toString().trim().trimEnd('/')
+                        val streamKey = key.text.toString().trim()
+                        if (!(base.startsWith("rtmp://") || base.startsWith("rtmps://")) || streamKey.isBlank()) {
+                            Toast.makeText(this, "Periksa URL server dan Stream Key.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        prefs.edit().putString("rtmp_server", base).putString("rtmp_key", streamKey).apply()
+                        dialog.dismiss()
+                        startLiveStream("$base/$streamKey")
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun startLiveStream(endpoint: String) {
+        if (isCompositedRecording) {
+            Toast.makeText(this, "Hentikan rekaman lokal sebelum memulai LIVE pada versi ini.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            return
+        }
+        try {
+            val source = StudioVideoSource()
+            val stream = RtmpStream(this, this, source, MicrophoneSource())
+            val prepared = stream.prepareVideo(1280, 720, 2_500_000, 15, 2, 0) &&
+                stream.prepareAudio(44100, false, 64000, true, true)
+            if (!prepared) throw IllegalStateException("Encoder video/audio tidak dapat disiapkan")
+            studioVideoSource = source
+            rtmpStream = stream
+            isLiveStreaming = true
+            stream.startStream(endpoint)
+            networkHandler.post(liveFrame)
+            liveButton.text = "HENTIKAN LIVE"
+            status.text = "Menghubungkan ke YouTube Live..."
+        } catch (e: Exception) {
+            isLiveStreaming = false
+            networkHandler.removeCallbacks(liveFrame)
+            try { rtmpStream?.release() } catch (_: Exception) { }
+            rtmpStream = null
+            studioVideoSource = null
+            status.text = "Gagal memulai LIVE: ${e.localizedMessage}"
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopLiveStream() {
+        isLiveStreaming = false
+        networkHandler.removeCallbacks(liveFrame)
+        try { rtmpStream?.release() } catch (_: Exception) { }
+        rtmpStream = null
+        studioVideoSource = null
+        liveButton.text = "PENGATURAN LIVE / MULAI"
+        status.text = "Siaran LIVE dihentikan."
+    }
+
+    override fun onConnectionStarted(url: String) { runOnUiThread { status.text = "Menghubungkan ke server LIVE..." } }
+    override fun onConnectionSuccess() { runOnUiThread { status.text = "● LIVE TERHUBUNG • YouTube"; liveButton.text = "HENTIKAN LIVE" } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { status.text = "Koneksi LIVE gagal: $reason"; Toast.makeText(this, status.text, Toast.LENGTH_LONG).show() } }
+    override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (isLiveStreaming) status.text = "● LIVE • ${"%.0f".format(Locale.US, bitrate / 1000f)} kbps" } }
+    override fun onDisconnect() { runOnUiThread { if (isLiveStreaming) status.text = "Koneksi LIVE terputus." } }
+    override fun onAuthError() { runOnUiThread { status.text = "Stream Key ditolak. Periksa Stream Key YouTube."; stopLiveStream() } }
+    override fun onAuthSuccess() { runOnUiThread { status.text = "Autentikasi server LIVE berhasil." } }
+
     private fun toggleMicrophoneMute() {
         microphoneMuted = !microphoneMuted
         compositorRecorder?.setMicrophoneMuted(microphoneMuted)
@@ -1104,6 +1224,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         recording?.stop()
+        if (isLiveStreaming) stopLiveStream()
         stopRemoteCamera()
         networkHandler.removeCallbacksAndMessages(null)
         networkServer?.stop()
