@@ -64,7 +64,7 @@ import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var previewView: PreviewView
     private lateinit var previewFrame: FrameLayout
     private lateinit var status: TextView
