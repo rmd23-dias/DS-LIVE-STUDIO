@@ -5,7 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.view.Surface
-import com.pedro.encoder.input.sources.video.VideoSource
+import com.pedro.library.util.sources.video.VideoSource
 
 /**
  * Feeds the rendered DS LIVE STUDIO composition to RootEncoder.
