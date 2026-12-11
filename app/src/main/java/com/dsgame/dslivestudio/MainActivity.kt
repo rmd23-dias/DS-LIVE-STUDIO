@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
     private var recordingHeight = 720
     private var recordingBitrate = 4_000_000
     private lateinit var qualityButton: Button
+    private lateinit var microphoneButton: Button
+    private var microphoneMuted = false
     private var recordingStartedAt = 0L
     private var recordingLastShownSecond = -1L
     private val compositorFrame = object : Runnable {
@@ -264,9 +266,12 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         }
         controls.addView(makeButton("GANTI KAMERA") { switchCamera() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
+        microphoneButton = makeButton("MIC: ON") { toggleMicrophoneMute() }
+        controls.addView(microphoneButton,
+            LinearLayout.LayoutParams(0, dp(48), 0.85f).apply { marginStart = dp(2); marginEnd = dp(2) })
         controls.addView(makeButton("REKAM") { toggleRecording() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4) })
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
@@ -1026,6 +1031,13 @@ class MainActivity : ComponentActivity() {
             }
             .setNegativeButton("BATAL", null)
             .show()
+    }
+
+    private fun toggleMicrophoneMute() {
+        microphoneMuted = !microphoneMuted
+        compositorRecorder?.setMicrophoneMuted(microphoneMuted)
+        microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
+        status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
     }
 
     private fun toggleRecording() {
