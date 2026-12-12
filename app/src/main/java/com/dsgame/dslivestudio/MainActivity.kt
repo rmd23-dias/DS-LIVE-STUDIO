@@ -1530,7 +1530,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val key = EditText(this).apply { hint = "Tempel Stream Key YouTube"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(prefs.getString("rtmp_key", "")) }
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)); addView(server); addView(key) }
         AlertDialog.Builder(this).setTitle("YouTube Live • RTMP")
-            .setMessage("Ambil URL server dan Stream Key dari YouTube Studio. Jangan bagikan Stream Key kepada orang lain.")
+            .setMessage("MODE YOUTUBE SAJA • GRATIS TANPA VPS. Fold3 mengirim video langsung ke server RTMP YouTube. URL bawaan: rtmp://a.rtmp.youtube.com/live2. Ambil Stream Key dari YouTube Studio dan jangan bagikan kepada orang lain.")
             .setView(layout).setNegativeButton("BATAL", null)
             .setNeutralButton("SIMPAN", null)
             .setPositiveButton("MULAI LIVE", null)
