@@ -104,6 +104,11 @@ class ScreenCaptureService : Service() {
         screenHeight = metrics.heightPixels.coerceAtLeast(1)
         worker = HandlerThread("DS-Screen-Capture").also { it.start() }
         workerHandler = Handler(worker!!.looper)
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopSelf()
+            }
+        }, workerHandler)
         imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 3)
         imageReader?.setOnImageAvailableListener({ reader ->
             var image: Image? = null
@@ -117,9 +122,13 @@ class ScreenCaptureService : Service() {
                     val paddedWidth = screenWidth + rowPadding / pixelStride
                     val padded = Bitmap.createBitmap(paddedWidth, screenHeight, Bitmap.Config.ARGB_8888)
                     padded.copyPixelsFromBuffer(plane.buffer)
-                    val cropped = Bitmap.createBitmap(padded, 0, 0, screenWidth, screenHeight)
-                    padded.recycle()
-                    ScreenCaptureFrames.publish(cropped)
+                    if (paddedWidth == screenWidth) {
+                        ScreenCaptureFrames.publish(padded)
+                    } else {
+                        val cropped = Bitmap.createBitmap(padded, 0, 0, screenWidth, screenHeight)
+                        padded.recycle()
+                        ScreenCaptureFrames.publish(cropped)
+                    }
                 }
             } catch (_: Exception) {
             } finally {
@@ -136,11 +145,6 @@ class ScreenCaptureService : Service() {
             null,
             workerHandler
         )
-        projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopSelf()
-            }
-        }, workerHandler)
     }
 
     private fun createNotificationChannel() {
