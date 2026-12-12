@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var recordingBitrate = 4_000_000
     private lateinit var qualityButton: Button
     private lateinit var microphoneButton: Button
+    private lateinit var companionRecordButton: Button
     private var microphoneMuted = false
     private var rtmpStream: RtmpStream? = null
     private var studioVideoSource: StudioVideoSource? = null
@@ -386,6 +387,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         root.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+        companionRecordButton = makeButton("REKAM CAMERA HP • NONAKTIF") { toggleCompanionRecording() }
+        companionRecordButton.isEnabled = false
+        root.addView(companionRecordButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        ).apply { topMargin = dp(4) })
         val liveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         liveButton = makeButton("PENGATURAN LIVE / MULAI") { showLiveSettings() }
         liveRow.addView(liveButton, LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -934,14 +940,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun toggleNetworkCamera() {
         if (networkServer != null) {
             networkHandler.removeCallbacksAndMessages(null)
+            if (recording != null) recording?.stop()
             networkServer?.stop()
             networkServer = null
             latestJpeg = null
+            companionRecordButton.isEnabled = false
+            companionRecordButton.text = "REKAM CAMERA HP • NONAKTIF"
             status.text = "Mode kamera jaringan dimatikan."
             return
         }
         try {
             networkServer = LanCameraServer(8765) { latestJpeg }.also { it.start() }
+            companionRecordButton.isEnabled = true
+            companionRecordButton.text = "REKAM CAMERA HP • MULAI"
             val ip = localIpv4Address() ?: "IP tidak ditemukan"
             status.text = "KAMERA JARINGAN AKTIF • Wi-Fi sama • http://$ip:8765"
             AlertDialog.Builder(this).setTitle("HP ini menjadi kamera jaringan")
@@ -950,6 +961,68 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (e: Exception) {
             networkServer = null
             status.text = "Gagal memulai kamera jaringan: ${e.localizedMessage}"
+        }
+    }
+
+    private fun toggleCompanionRecording() {
+        if (networkServer == null) {
+            Toast.makeText(this, "Aktifkan KAMERA HP INI terlebih dahulu.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val activeRecording = recording
+        if (activeRecording != null) {
+            activeRecording.stop()
+            companionRecordButton.text = "MENYIMPAN VIDEO CAMERA HP..."
+            companionRecordButton.isEnabled = false
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Izin mikrofon diperlukan untuk merekam dengan suara.", Toast.LENGTH_LONG).show()
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            return
+        }
+        val capture = videoCapture
+        if (capture == null) {
+            Toast.makeText(this, "Kamera belum siap. Tunggu beberapa saat.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val name = "DS_CAMERA_2_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis()) + ".mp4"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/DS Live Camera")
+            }
+            val output = MediaStoreOutputOptions.Builder(
+                contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            ).setContentValues(values).build()
+            val pending = capture.output.prepareRecording(this, output).withAudioEnabled()
+            recording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
+                when (event) {
+                    is VideoRecordEvent.Start -> {
+                        companionRecordButton.text = "STOP REKAM CAMERA HP"
+                        companionRecordButton.isEnabled = true
+                        status.text = "● CAMERA HP MEREKAM • Kamera depan/belakang tetap dikirim ke Fold3"
+                    }
+                    is VideoRecordEvent.Finalize -> {
+                        recording = null
+                        companionRecordButton.text = "REKAM CAMERA HP • MULAI"
+                        companionRecordButton.isEnabled = networkServer != null
+                        if (event.hasError()) {
+                            status.text = "Rekaman kamera HP gagal: ${event.error}"
+                            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+                        } else {
+                            status.text = "Video kamera HP tersimpan • Movies/DS Live Camera"
+                            Toast.makeText(this, "Video kamera berhasil disimpan.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            recording = null
+            companionRecordButton.text = "REKAM CAMERA HP • MULAI"
+            companionRecordButton.isEnabled = networkServer != null
+            status.text = "Gagal memulai rekaman kamera HP: ${e.localizedMessage}"
         }
     }
 
