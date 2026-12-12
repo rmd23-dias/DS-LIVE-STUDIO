@@ -2,6 +2,8 @@ package com.dsgame.dslivestudio
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -87,6 +89,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var rtmpStream: RtmpStream? = null
     private var studioVideoSource: StudioVideoSource? = null
     private var liveMicrophoneSource: MicrophoneSource? = null
+    private var screenCaptureEnabled = false
+    private val screenCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+            screenCaptureEnabled = true
+            status.text = "Screen Capture aktif • pindah ke aplikasi/game yang ingin disiarkan"
+            Toast.makeText(this, "Layar siap ditangkap. Buka game setelah LIVE dimulai.", Toast.LENGTH_LONG).show()
+        } else {
+            status.text = "Izin Screen Capture dibatalkan."
+        }
+    }
     @Volatile private var isLiveStreaming = false
     private lateinit var liveButton: Button
     private val liveFrame = object : Runnable {
@@ -96,14 +116,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.BLACK)
-                val fw = previewFrame.width.coerceAtLeast(1)
-                val fh = previewFrame.height.coerceAtLeast(1)
-                val scale = minOf(1280f / fw, 720f / fh)
-                val save = canvas.save()
-                canvas.scale(scale, scale)
-                canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
-                previewFrame.draw(canvas)
-                canvas.restoreToCount(save)
+                val captured = if (screenCaptureEnabled) ScreenCaptureFrames.copyLatest() else null
+                if (captured != null) {
+                    val src = Rect(0, 0, captured.width, captured.height)
+                    val dst = Rect(0, 0, 1280, 720)
+                    canvas.drawBitmap(captured, src, dst, null)
+                    captured.recycle()
+                } else {
+                    val fw = previewFrame.width.coerceAtLeast(1)
+                    val fh = previewFrame.height.coerceAtLeast(1)
+                    val scale = minOf(1280f / fw, 720f / fh)
+                    val save = canvas.save()
+                    canvas.scale(scale, scale)
+                    canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
+                    previewFrame.draw(canvas)
+                    canvas.restoreToCount(save)
+                }
                 studioVideoSource?.updateFrame(bitmap) ?: bitmap.recycle()
             } catch (_: Exception) { }
             if (isLiveStreaming) networkHandler.postDelayed(this, 66)
@@ -271,6 +299,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("UKURAN LOGO") { chooseImageSize() },
             LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("SCREEN CAPTURE") { toggleScreenCapture() },
+            LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("HAPUS TERAKHIR") { removeLastOverlay() },
             LinearLayout.LayoutParams(dp(132), dp(42)))
         toolsScroll.addView(toolsRow)
@@ -1067,6 +1097,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .show()
     }
 
+    private fun toggleScreenCapture() {
+        if (screenCaptureEnabled) {
+            stopScreenCapture()
+        } else {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+        }
+    }
+
+    private fun stopScreenCapture() {
+        screenCaptureEnabled = false
+        stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+        ScreenCaptureFrames.clear()
+        status.text = "Screen Capture dihentikan • kembali ke kamera studio"
+    }
+
     private fun showLiveSettings() {
         if (isLiveStreaming) {
             stopLiveStream()
@@ -1231,6 +1277,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     override fun onDestroy() {
         recording?.stop()
         if (isLiveStreaming) stopLiveStream()
+        if (screenCaptureEnabled) stopScreenCapture()
         stopRemoteCamera()
         networkHandler.removeCallbacksAndMessages(null)
         networkServer?.stop()
