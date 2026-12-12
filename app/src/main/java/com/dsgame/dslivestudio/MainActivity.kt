@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var companionRecordButton: Button
     private var microphoneMuted = false
     private var rtmpStream: RtmpStream? = null
+    private var activeLivePlatform = "YouTube"
     private var studioVideoSource: StudioVideoSource? = null
     private var liveMicrophoneSource: MicrophoneSource? = null
     private var screenCaptureEnabled = false
@@ -1526,28 +1527,110 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
-        val server = EditText(this).apply { hint = "rtmp://a.rtmp.youtube.com/live2"; setSingleLine(true); setText(prefs.getString("rtmp_server", "rtmp://a.rtmp.youtube.com/live2")) }
-        val key = EditText(this).apply { hint = "Tempel Stream Key YouTube"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(prefs.getString("rtmp_key", "")) }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)); addView(server); addView(key) }
-        AlertDialog.Builder(this).setTitle("YouTube Live • RTMP")
-            .setMessage("MODE YOUTUBE SAJA • GRATIS TANPA VPS. Fold3 mengirim video langsung ke server RTMP YouTube. URL bawaan: rtmp://a.rtmp.youtube.com/live2. Ambil Stream Key dari YouTube Studio dan jangan bagikan kepada orang lain.")
-            .setView(layout).setNegativeButton("BATAL", null)
+        val platforms = arrayOf("YouTube", "Facebook", "TikTok")
+        fun platformId(name: String) = name.lowercase(Locale.US)
+        fun defaultServer(name: String): String = when (name) {
+            "YouTube" -> "rtmp://a.rtmp.youtube.com/live2"
+            else -> ""
+        }
+        var selected = prefs.getString("live_platform", "YouTube") ?: "YouTube"
+        if (selected !in platforms) selected = "YouTube"
+        fun serverFor(name: String): String {
+            val id = platformId(name)
+            val legacy = if (name == "YouTube") prefs.getString("rtmp_server", null) else null
+            return prefs.getString("rtmp_server_$id", legacy ?: defaultServer(name)) ?: defaultServer(name)
+        }
+        fun keyFor(name: String): String {
+            val id = platformId(name)
+            val legacy = if (name == "YouTube") prefs.getString("rtmp_key", "") else ""
+            return prefs.getString("rtmp_key_$id", legacy) ?: ""
+        }
+        val platformButton = makeButton("PLATFORM: $selected") { }
+        val server = EditText(this).apply {
+            hint = "URL server RTMP/RTMPS"
+            setSingleLine(true)
+            setText(serverFor(selected))
+            textSize = 14f
+        }
+        val key = EditText(this).apply {
+            hint = "Tempel Stream Key $selected"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(keyFor(selected))
+            textSize = 14f
+        }
+        val help = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFF9DB5D1.toInt())
+            setPadding(0, dp(8), 0, dp(4))
+            text = "Pilih satu platform untuk setiap siaran. URL dan Stream Key disimpan terpisah di HP. Facebook/TikTok: salin Server URL dan Stream Key dari halaman Live akun Anda."
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(platformButton)
+            addView(server)
+            addView(key)
+            addView(help)
+        }
+        platformButton.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Pilih platform siaran")
+                .setSingleChoiceItems(platforms, platforms.indexOf(selected)) { choiceDialog, which ->
+                    val old = selected
+                    selected = platforms[which]
+                    // Keep edits for the previous platform before switching fields.
+                    prefs.edit()
+                        .putString("rtmp_server_${platformId(old)}", server.text.toString().trim())
+                        .putString("rtmp_key_${platformId(old)}", key.text.toString().trim())
+                        .apply()
+                    platformButton.text = "PLATFORM: $selected"
+                    server.setText(serverFor(selected))
+                    server.hint = if (selected == "YouTube") "rtmp://a.rtmp.youtube.com/live2" else "Tempel Server URL dari $selected Live"
+                    key.setText(keyFor(selected))
+                    key.hint = "Tempel Stream Key $selected"
+                    choiceDialog.dismiss()
+                }
+                .setNegativeButton("BATAL", null)
+                .show()
+        }
+        server.hint = if (selected == "YouTube") "rtmp://a.rtmp.youtube.com/live2" else "Tempel Server URL dari $selected Live"
+        AlertDialog.Builder(this)
+            .setTitle("DS LIVE STUDIO • LIVE")
+            .setMessage("Siaran langsung ke satu platform pada satu waktu. Tidak memakai VPS/distributor berbayar. Pastikan akun menyediakan akses RTMP dan jangan bagikan Stream Key.")
+            .setView(layout)
+            .setNegativeButton("BATAL", null)
             .setNeutralButton("SIMPAN", null)
             .setPositiveButton("MULAI LIVE", null)
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        prefs.edit().putString("rtmp_server", server.text.toString().trim()).putString("rtmp_key", key.text.toString().trim()).apply()
-                        Toast.makeText(this, "Pengaturan RTMP disimpan di HP.", Toast.LENGTH_SHORT).show()
+                        val base = server.text.toString().trim().trimEnd('/')
+                        val streamKey = key.text.toString().trim()
+                        if (base.isNotBlank() && !(base.startsWith("rtmp://") || base.startsWith("rtmps://"))) {
+                            Toast.makeText(this, "URL harus diawali rtmp:// atau rtmps://", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        prefs.edit()
+                            .putString("live_platform", selected)
+                            .putString("rtmp_server_${platformId(selected)}", base)
+                            .putString("rtmp_key_${platformId(selected)}", streamKey)
+                            .apply()
+                        Toast.makeText(this, "Pengaturan $selected disimpan di HP.", Toast.LENGTH_SHORT).show()
                     }
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val base = server.text.toString().trim().trimEnd('/')
                         val streamKey = key.text.toString().trim()
                         if (!(base.startsWith("rtmp://") || base.startsWith("rtmps://")) || streamKey.isBlank()) {
-                            Toast.makeText(this, "Periksa URL server dan Stream Key.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Isi Server URL dan Stream Key $selected dengan benar.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
-                        prefs.edit().putString("rtmp_server", base).putString("rtmp_key", streamKey).apply()
+                        prefs.edit()
+                            .putString("live_platform", selected)
+                            .putString("rtmp_server_${platformId(selected)}", base)
+                            .putString("rtmp_key_${platformId(selected)}", streamKey)
+                            .apply()
+                        activeLivePlatform = selected
                         dialog.dismiss()
                         startLiveStream("$base/$streamKey")
                     }
@@ -1579,7 +1662,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             stream.startStream(endpoint)
             networkHandler.post(liveFrame)
             liveButton.text = "HENTIKAN LIVE"
-            status.text = "Menghubungkan ke YouTube Live..."
+            status.text = "Menghubungkan ke $activeLivePlatform Live..."
         } catch (e: Exception) {
             isLiveStreaming = false
             networkHandler.removeCallbacks(liveFrame)
@@ -1604,11 +1687,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     override fun onConnectionStarted(url: String) { runOnUiThread { status.text = "Menghubungkan ke server LIVE..." } }
-    override fun onConnectionSuccess() { runOnUiThread { status.text = "● LIVE TERHUBUNG • YouTube"; liveButton.text = "HENTIKAN LIVE" } }
+    override fun onConnectionSuccess() { runOnUiThread { status.text = "● LIVE TERHUBUNG • $activeLivePlatform"; liveButton.text = "HENTIKAN LIVE" } }
     override fun onConnectionFailed(reason: String) { runOnUiThread { status.text = "Koneksi LIVE gagal: $reason"; Toast.makeText(this, status.text, Toast.LENGTH_LONG).show() } }
     override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (isLiveStreaming) status.text = "● LIVE • ${"%.0f".format(Locale.US, bitrate / 1000f)} kbps" } }
     override fun onDisconnect() { runOnUiThread { if (isLiveStreaming) status.text = "Koneksi LIVE terputus." } }
-    override fun onAuthError() { runOnUiThread { status.text = "Stream Key ditolak. Periksa Stream Key YouTube."; stopLiveStream() } }
+    override fun onAuthError() { runOnUiThread { status.text = "Stream Key $activeLivePlatform ditolak. Periksa Server URL dan Stream Key."; stopLiveStream() } }
     override fun onAuthSuccess() { runOnUiThread { status.text = "Autentikasi server LIVE berhasil." } }
 
     private fun toggleMicrophoneMute() {
