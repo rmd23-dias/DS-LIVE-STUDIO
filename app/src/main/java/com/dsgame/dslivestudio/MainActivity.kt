@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import android.app.Dialog
+import android.widget.SeekBar
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Bitmap
@@ -90,6 +95,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var studioVideoSource: StudioVideoSource? = null
     private var liveMicrophoneSource: MicrophoneSource? = null
     private var screenCaptureEnabled = false
+    private lateinit var dashboardRoot: LinearLayout
+    private var dexDialog: Dialog? = null
+    private var videoPlayer: MediaPlayer? = null
+    private var videoTexture: TextureView? = null
+    private var videoSurface: Surface? = null
+    private var videoVolume = 0.85f
+    private lateinit var screenCapturePreview: ImageView
+    private var lastCaptureDisplay: Bitmap? = null
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -101,6 +114,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             screenCaptureEnabled = true
+            screenCapturePreview.visibility = View.VISIBLE
+            previewView.visibility = View.GONE
             status.text = "Screen Capture aktif • pindah ke aplikasi/game yang ingin disiarkan"
             Toast.makeText(this, "Layar siap ditangkap. Buka game setelah LIVE dimulai.", Toast.LENGTH_LONG).show()
         } else {
@@ -118,20 +133,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 canvas.drawColor(Color.BLACK)
                 val captured = if (screenCaptureEnabled) ScreenCaptureFrames.copyLatest() else null
                 if (captured != null) {
-                    val src = Rect(0, 0, captured.width, captured.height)
-                    val dst = Rect(0, 0, 1280, 720)
-                    canvas.drawBitmap(captured, src, dst, null)
-                    captured.recycle()
+                    val old = lastCaptureDisplay
+                    lastCaptureDisplay = captured
+                    screenCapturePreview.setImageBitmap(captured)
+                    screenCapturePreview.visibility = View.VISIBLE
+                    previewView.visibility = View.GONE
+                    if (old != null && old !== captured && !old.isRecycled) old.recycle()
                 } else {
-                    val fw = previewFrame.width.coerceAtLeast(1)
-                    val fh = previewFrame.height.coerceAtLeast(1)
-                    val scale = minOf(1280f / fw, 720f / fh)
-                    val save = canvas.save()
-                    canvas.scale(scale, scale)
-                    canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
-                    previewFrame.draw(canvas)
-                    canvas.restoreToCount(save)
+                    screenCapturePreview.visibility = View.GONE
+                    if (videoTexture == null) previewView.visibility = View.VISIBLE
                 }
+                val fw = previewFrame.width.coerceAtLeast(1)
+                val fh = previewFrame.height.coerceAtLeast(1)
+                val scale = minOf(1280f / fw, 720f / fh)
+                val save = canvas.save()
+                canvas.scale(scale, scale)
+                canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
+                previewFrame.draw(canvas)
+                canvas.restoreToCount(save)
                 studioVideoSource?.updateFrame(bitmap) ?: bitmap.recycle()
             } catch (_: Exception) { }
             if (isLiveStreaming) networkHandler.postDelayed(this, 66)
@@ -191,6 +210,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) addGalleryImage(uri)
     }
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) addVideoSource(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -227,11 +249,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setPadding(dp(4), dp(5), dp(4), dp(8))
         }
         root.addView(header)
+        dashboardRoot = root
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
         previewFrame = FrameLayout(this).apply { clipChildren = false }
         previewFrame.addView(previewView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        screenCapturePreview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_XY
+            visibility = View.GONE
+            contentDescription = "Sumber tangkap layar"
+        }
+        previewFrame.addView(screenCapturePreview, 0, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         remotePreview = ImageView(this).apply {
@@ -299,7 +330,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("UKURAN LOGO") { chooseImageSize() },
             LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() },
+            LinearLayout.LayoutParams(dp(126), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("SCREEN CAPTURE") { toggleScreenCapture() },
+            LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("DEX WORKSPACE") { showDexWorkspace() },
             LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("HAPUS TERAKHIR") { removeLastOverlay() },
             LinearLayout.LayoutParams(dp(132), dp(42)))
@@ -1097,6 +1134,216 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .show()
     }
 
+
+    private fun addVideoSource(uri: Uri) {
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        stopVideoSource()
+        val texture = TextureView(this)
+        videoTexture = texture
+        previewFrame.addView(texture, 1, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER
+        ))
+        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                try {
+                    val surface = Surface(st)
+                    videoSurface = surface
+                    val player = MediaPlayer()
+                    videoPlayer = player
+                    player.setDataSource(this@MainActivity, uri)
+                    player.setSurface(surface)
+                    player.isLooping = true
+                    player.setVolume(videoVolume, videoVolume)
+                    player.setOnPreparedListener {
+                        it.start()
+                        status.text = "VIDEO LOKAL AKTIF • sumber dapat diatur di preview"
+                        if (screenCaptureEnabled) applyVideoPipLayout() else previewView.visibility = View.GONE
+                    }
+                    player.setOnErrorListener { _, what, extra ->
+                        status.text = "Video gagal diputar: " + what + "/" + extra
+                        true
+                    }
+                    player.prepareAsync()
+                } catch (e: Exception) {
+                    status.text = "Gagal membuka video: " + (e.localizedMessage ?: "error")
+                    stopVideoSource()
+                }
+            }
+            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, width: Int, height: Int) = Unit
+            override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                videoSurface?.release()
+                videoSurface = null
+                return true
+            }
+            override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+        }
+        status.text = "Menyiapkan video lokal..."
+    }
+
+    private fun applyVideoPipLayout() {
+        val texture = videoTexture ?: return
+        val width = (previewFrame.width * 0.34f).toInt().coerceAtLeast(dp(120))
+        val height = (width * 9f / 16f).toInt()
+        texture.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.END).apply {
+            setMargins(dp(10), dp(10), dp(10), dp(10))
+        }
+        enableDragging(texture)
+        texture.bringToFront()
+        sceneOverlay.bringToFront()
+        remotePreview.bringToFront()
+    }
+
+    private fun stopVideoSource() {
+        try { videoPlayer?.stop() } catch (_: Exception) { }
+        try { videoPlayer?.release() } catch (_: Exception) { }
+        videoPlayer = null
+        videoSurface?.release()
+        videoSurface = null
+        videoTexture?.let { previewFrame.removeView(it) }
+        videoTexture = null
+        if (!screenCaptureEnabled) previewView.visibility = View.VISIBLE
+    }
+
+    private fun showVideoOptions() {
+        if (videoTexture == null) {
+            AlertDialog.Builder(this).setTitle("Sumber video")
+                .setMessage("Pilih VIDEO FILE untuk memasukkan rekaman ke scene.")
+                .setPositiveButton("PILIH VIDEO") { _, _ -> videoPicker.launch(arrayOf("video/*")) }
+                .setNegativeButton("TUTUP", null).show()
+            return
+        }
+        val options = arrayOf("Video layar penuh", "PIP kanan atas", "PIP kiri bawah", "Atur volume video", "Hapus video")
+        AlertDialog.Builder(this).setTitle("Pengaturan video")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        videoTexture?.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        videoTexture?.bringToFront()
+                        sceneOverlay.bringToFront()
+                    }
+                    1 -> applyVideoPipLayout()
+                    2 -> {
+                        val v = videoTexture ?: return@setItems
+                        val w = (previewFrame.width * 0.34f).toInt().coerceAtLeast(dp(120))
+                        v.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.START)
+                        enableDragging(v)
+                        v.bringToFront()
+                        sceneOverlay.bringToFront()
+                    }
+                    3 -> showVideoVolume()
+                    4 -> stopVideoSource()
+                }
+            }.show()
+    }
+
+    private fun showVideoVolume() {
+        val seek = SeekBar(this).apply { max = 100; progress = (videoVolume * 100).toInt() }
+        AlertDialog.Builder(this).setTitle("Volume video lokal")
+            .setMessage("Atur level suara playback video. Audio internal aplikasi video call memerlukan jalur tangkap audio Android terpisah.")
+            .setView(seek).setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                videoVolume = seek.progress / 100f
+                videoPlayer?.setVolume(videoVolume, videoVolume)
+                status.text = "Volume playback video: " + seek.progress + "%"
+            }.show()
+    }
+
+    private fun showDexWorkspace() {
+        if (dexDialog?.isShowing == true) return
+        val parent = previewFrame.parent as? ViewGroup ?: return
+        parent.removeView(previewFrame)
+        val dialog = Dialog(this)
+        dexDialog = dialog
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF080D18.toInt())
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        fun makePanel(title: String, width: Int): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(0xFF151E2C.toInt())
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), 0xFF263D58.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = dp(8) }
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    setPadding(0, 0, 0, dp(10))
+                })
+            }
+        }
+        val sources = makePanel("SCENES & SOURCES", 190)
+        val sourceActions = listOf<Pair<String, () -> Unit>>(
+            Pair("MULAI") { applyScene("MULAI") },
+            Pair("MATCH") { applyScene("MATCH") },
+            Pair("ISTIRAHAT") { applyScene("ISTIRAHAT") },
+            Pair("HASIL") { applyScene("HASIL") },
+            Pair("+ VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
+            Pair("TANGKAP LAYAR") { toggleScreenCapture() },
+            Pair("+ LOGO / GAMBAR") { imagePicker.launch(arrayOf("image/*")) },
+            Pair("+ TEKS") { promptAddText(false) },
+            Pair("RUNNING TEXT") { promptAddText(true) }
+        )
+        sourceActions.forEach { item ->
+            sources.addView(makeButton(item.first, item.second), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+            ).apply { bottomMargin = dp(6) })
+        }
+        val center = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
+        }
+        center.addView(TextView(this).apply {
+            text = "PROGRAM PREVIEW  •  1280 × 720"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFE6F0FF.toInt())
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        })
+        center.addView(previewFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val sceneControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(makeButton("PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+            addView(makeButton("SPLIT") { setCameraLayout("SPLIT") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+            addView(makeButton("SIMPAN SCENE") { saveSceneDialog() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        }
+        center.addView(sceneControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        val controls = makePanel("AUDIO & OUTPUT", 220)
+        val micButton = makeButton(if (microphoneMuted) "MIC: MUTE" else "MIC: ON") { toggleMicrophoneMute() }
+        controls.addView(micButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("KUALITAS 720/1080P") { showRecordingQualityOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("REKAM MP4") { toggleRecording() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("PENGATURAN LIVE") { showLiveSettings() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("STOP VIDEO") { stopVideoSource() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(TextView(this).apply {
+            text = "Audio video lokal: volume terpisah. Audio internal video call masih perlu jalur capture Android."
+            textSize = 11f
+            setTextColor(0xFF9DB5D1.toInt())
+        })
+        workspace.addView(sources)
+        workspace.addView(center)
+        workspace.addView(controls)
+        dialog.setContentView(workspace)
+        dialog.setOnDismissListener {
+            (previewFrame.parent as? ViewGroup)?.removeView(previewFrame)
+            dashboardRoot.addView(previewFrame, 1.coerceAtMost(dashboardRoot.childCount), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
+            ))
+            dexDialog = null
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (screenCaptureEnabled && videoTexture != null) applyVideoPipLayout()
+    }
+
     private fun toggleScreenCapture() {
         if (screenCaptureEnabled) {
             stopScreenCapture()
@@ -1110,7 +1357,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         screenCaptureEnabled = false
         stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
         ScreenCaptureFrames.clear()
-        status.text = "Screen Capture dihentikan • kembali ke kamera studio"
+        screenCapturePreview.setImageDrawable(null)
+        screenCapturePreview.visibility = View.GONE
+        lastCaptureDisplay?.let { if (!it.isRecycled) it.recycle() }
+        lastCaptureDisplay = null
+        if (videoTexture == null) previewView.visibility = View.VISIBLE
+        status.text = "Screen Capture dihentikan • kembali ke sumber studio"
     }
 
     private fun showLiveSettings() {
@@ -1278,6 +1530,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         recording?.stop()
         if (isLiveStreaming) stopLiveStream()
         if (screenCaptureEnabled) stopScreenCapture()
+        stopVideoSource()
+        dexDialog?.dismiss()
         stopRemoteCamera()
         networkHandler.removeCallbacksAndMessages(null)
         networkServer?.stop()
