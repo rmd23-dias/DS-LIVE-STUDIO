@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var videoTexture: TextureView? = null
     private var videoSurface: Surface? = null
     private var videoVolume = 0.85f
+    private var cropLeftPct = 0
+    private var cropTopPct = 0
+    private var cropRightPct = 0
+    private var cropBottomPct = 0
     private lateinit var screenCapturePreview: ImageView
     private var lastCaptureDisplay: Bitmap? = null
     private val screenCaptureLauncher = registerForActivityResult(
@@ -116,6 +120,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             screenCaptureEnabled = true
             screenCapturePreview.visibility = View.VISIBLE
             previewView.visibility = View.GONE
+            networkHandler.removeCallbacks(capturePreviewTicker)
+            networkHandler.post(capturePreviewTicker)
+            if (videoTexture != null) applyVideoPipLayout()
             status.text = "Screen Capture aktif • pindah ke aplikasi/game yang ingin disiarkan"
             Toast.makeText(this, "Layar siap ditangkap. Buka game setelah LIVE dimulai.", Toast.LENGTH_LONG).show()
         } else {
@@ -124,6 +131,23 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
     @Volatile private var isLiveStreaming = false
     private lateinit var liveButton: Button
+    private val capturePreviewTicker = object : Runnable {
+        override fun run() {
+            if (!screenCaptureEnabled) return
+            try {
+                val source = ScreenCaptureFrames.copyLatest()
+                if (source != null) {
+                    val cropped = cropCaptureBitmap(source)
+                    if (cropped !== source && !source.isRecycled) source.recycle()
+                    val old = lastCaptureDisplay
+                    lastCaptureDisplay = cropped
+                    screenCapturePreview.setImageBitmap(cropped)
+                    if (old != null && old !== cropped && !old.isRecycled) old.recycle()
+                }
+            } catch (_: Exception) { }
+            if (screenCaptureEnabled) networkHandler.postDelayed(this, 100)
+        }
+    }
     private val liveFrame = object : Runnable {
         override fun run() {
             if (!isLiveStreaming) return
@@ -131,18 +155,6 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.BLACK)
-                val captured = if (screenCaptureEnabled) ScreenCaptureFrames.copyLatest() else null
-                if (captured != null) {
-                    val old = lastCaptureDisplay
-                    lastCaptureDisplay = captured
-                    screenCapturePreview.setImageBitmap(captured)
-                    screenCapturePreview.visibility = View.VISIBLE
-                    previewView.visibility = View.GONE
-                    if (old != null && old !== captured && !old.isRecycled) old.recycle()
-                } else {
-                    screenCapturePreview.visibility = View.GONE
-                    if (videoTexture == null) previewView.visibility = View.VISIBLE
-                }
                 val fw = previewFrame.width.coerceAtLeast(1)
                 val fh = previewFrame.height.coerceAtLeast(1)
                 val scale = minOf(1280f / fw, 720f / fh)
@@ -334,6 +346,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() },
             LinearLayout.LayoutParams(dp(126), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("CROP AREA") { showCaptureCropDialog() },
+            LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("SCREEN CAPTURE") { toggleScreenCapture() },
             LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("DEX WORKSPACE") { showDexWorkspace() },
@@ -1135,6 +1149,71 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
 
+
+    private fun cropCaptureBitmap(source: Bitmap): Bitmap {
+        val left = (source.width * cropLeftPct / 100f).toInt().coerceIn(0, source.width - 2)
+        val top = (source.height * cropTopPct / 100f).toInt().coerceIn(0, source.height - 2)
+        val rightMargin = (source.width * cropRightPct / 100f).toInt()
+        val bottomMargin = (source.height * cropBottomPct / 100f).toInt()
+        val width = (source.width - left - rightMargin).coerceAtLeast(2)
+        val height = (source.height - top - bottomMargin).coerceAtLeast(2)
+        if (left == 0 && top == 0 && width == source.width && height == source.height) return source
+        return Bitmap.createBitmap(source, left, top, width, height)
+    }
+
+    private fun showCaptureCropDialog() {
+        val values = intArrayOf(cropLeftPct, cropTopPct, cropRightPct, cropBottomPct)
+        val names = arrayOf("Potong kiri", "Potong atas", "Potong kanan", "Potong bawah")
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(6), dp(18), dp(6))
+        }
+        val bars = ArrayList<SeekBar>()
+        names.forEachIndexed { index, name ->
+            box.addView(TextView(this).apply {
+                text = name + ": " + values[index] + "%"
+                setTextColor(Color.WHITE)
+            })
+            val bar = SeekBar(this).apply {
+                max = 45
+                progress = values[index]
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        values[index] = progress
+                        (box.getChildAt(index * 2) as TextView).text = name + ": " + progress + "%"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            bars.add(bar)
+            box.addView(bar)
+        }
+        AlertDialog.Builder(this).setTitle("Pilih area tangkap layar")
+            .setMessage("Potong tepi layar untuk mengambil hanya bagian video yang diperlukan.")
+            .setView(box).setNeutralButton("RESET", null)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("TERAPKAN") { _, _ ->
+                cropLeftPct = values[0]
+                cropTopPct = values[1]
+                cropRightPct = values[2]
+                cropBottomPct = values[3]
+                status.text = "Crop area diperbarui: kiri " + cropLeftPct + "%, atas " + cropTopPct +
+                    "%, kanan " + cropRightPct + "%, bawah " + cropBottomPct + "%"
+            }.create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        bars.forEach { it.progress = 0 }
+                        cropLeftPct = 0
+                        cropTopPct = 0
+                        cropRightPct = 0
+                        cropBottomPct = 0
+                    }
+                }
+                dialog.show()
+            }
+    }
+
     private fun addVideoSource(uri: Uri) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         stopVideoSource()
@@ -1286,6 +1365,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             Pair("HASIL") { applyScene("HASIL") },
             Pair("+ VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
             Pair("TANGKAP LAYAR") { toggleScreenCapture() },
+            Pair("CROP AREA") { showCaptureCropDialog() },
             Pair("+ LOGO / GAMBAR") { imagePicker.launch(arrayOf("image/*")) },
             Pair("+ TEKS") { promptAddText(false) },
             Pair("RUNNING TEXT") { promptAddText(true) }
@@ -1355,6 +1435,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun stopScreenCapture() {
         screenCaptureEnabled = false
+        networkHandler.removeCallbacks(capturePreviewTicker)
         stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
         ScreenCaptureFrames.clear()
         screenCapturePreview.setImageDrawable(null)
@@ -1362,6 +1443,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         lastCaptureDisplay?.let { if (!it.isRecycled) it.recycle() }
         lastCaptureDisplay = null
         if (videoTexture == null) previewView.visibility = View.VISIBLE
+        else videoTexture?.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         status.text = "Screen Capture dihentikan • kembali ke sumber studio"
     }
 
