@@ -839,7 +839,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     previewView.visibility = View.VISIBLE
                     remotePreview.visibility = if (isRemoteCameraReady(2)) View.VISIBLE else View.GONE
                     remotePreview3.visibility = if (isRemoteCameraReady(3)) View.VISIBLE else View.GONE
-                    if (remoteActive3) {
+                    if (isRemoteCameraReady(3)) {
                         val w = (frameWidth * 0.25f).toInt().coerceAtLeast(dp(72))
                         remotePreview3.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
                     }
@@ -854,7 +854,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     val chosen = if (isRemoteCameraReady(2)) remotePreview else remotePreview3
                     chosen.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     chosen.scaleType = ImageView.ScaleType.CENTER_CROP
-                    chosen.visibility = if (remoteActive || remoteActive3) View.VISIBLE else View.GONE
+                    chosen.visibility = if (isRemoteCameraReady(2) || isRemoteCameraReady(3)) View.VISIBLE else View.GONE
                     if (chosen === remotePreview) remotePreview3.visibility = View.GONE else remotePreview.visibility = View.GONE
                     val pipWidth = (frameWidth * 0.25f).toInt().coerceAtLeast(dp(88))
                     previewView.layoutParams = FrameLayout.LayoutParams(pipWidth, (pipWidth * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
@@ -873,7 +873,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         status.text = when (mode) {
             "SPLIT" -> "Multi-camera • Fold3 + iPhone 1/2 sesuai koneksi."
             "SINGLE" -> "Layout satu kamera."
-            "REMOTE_SINGLE" -> if (remoteActive || remoteActive3) "Kamera remote utama • Fold3 sebagai PIP." else "Kamera remote belum terhubung."
+            "REMOTE_SINGLE" -> if (isRemoteCameraReady(2) || isRemoteCameraReady(3)) "Kamera remote utama • Fold3 sebagai PIP." else "Kamera remote belum terhubung."
             else -> "HOST utama • kamera remote tampil sebagai PIP bila terhubung."
         }
     }
