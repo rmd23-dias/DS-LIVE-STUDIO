@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     @Volatile private var latestJpeg: ByteArray? = null
     @Volatile private var remoteActive = false
     private var remoteThread: Thread? = null
+    private val playerMatchLibrary by lazy { PlayerMatchLibrary(this) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -394,6 +395,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(108), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("DATA PEMAIN") { showPlayerInput() },
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("DAFTAR MATCH") { showSavedMatchPicker() },
+            LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("SEMBUNYIKAN VS") { hidePlayerOverlay() },
+            LinearLayout.LayoutParams(dp(120), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("VIDEO OPENING") { openingVideoPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(124), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("TAMBAH IKLAN") { adPlaylistPicker.launch(arrayOf("video/*")) },
@@ -483,6 +488,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         cameraRow.addView(makeButton("CAMERA 1") { stopRemoteCamera(); status.text = "Camera 1 • kamera HP utama" }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         cameraRow.addView(makeButton("CAMERA 3") { connectRemoteCamera(3) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+        cameraRow.addView(makeButton("CEK KAMERA") { showCameraReadiness() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         root.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1052,21 +1058,112 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             addView(nameA); addView(nameB); addView(event)
             addView(makeButton("PILIH FOTO PLAYER 1") { playerAImagePicker.launch(arrayOf("image/*")) })
             addView(makeButton("PILIH FOTO PLAYER 2") { playerBImagePicker.launch(arrayOf("image/*")) })
+            addView(makeButton("PILIH PEMAIN TERSIMPAN") { showSavedPlayerPicker(nameA, nameB) })
         }
         AlertDialog.Builder(this).setTitle("DATA PEMAIN")
-            .setMessage("Masukkan nama dan foto. Data akan muncul pada scene VS, MATCH, dan HASIL.")
+            .setMessage("Pilih pemain tersimpan atau masukkan pemain baru. Profil disimpan lokal di Fold3.")
             .setView(box).setNegativeButton("BATAL", null)
-            .setPositiveButton("SIMPAN") { _, _ ->
+            .setPositiveButton("SIMPAN & BUAT MATCH") { _, _ ->
                 sceneGraphics.teamA = nameA.text.toString().trim().ifBlank { "PLAYER 1" }
                 sceneGraphics.teamB = nameB.text.toString().trim().ifBlank { "PLAYER 2" }
                 sceneGraphics.headline = event.text.toString().trim().ifBlank { "DS GAME" }
+                val a = playerMatchLibrary.savePlayer(sceneGraphics.teamA, playerAUri?.toString())
+                val b = playerMatchLibrary.savePlayer(sceneGraphics.teamB, playerBUri?.toString())
+                playerMatchLibrary.saveMatch(a.id, b.id, sceneGraphics.headline)
                 prefs.edit().putString("scene_team_a", sceneGraphics.teamA)
                     .putString("scene_team_b", sceneGraphics.teamB)
                     .putString("scene_headline", sceneGraphics.headline).apply()
                 sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
                 sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
-                status.text = "Data pemain dan turnamen tersimpan."
-            }.show()
+                status.text = "Profil pemain tersimpan • pertandingan ditambahkan ke daftar."
+                Toast.makeText(this, "Pemain dan pertandingan tersimpan.", Toast.LENGTH_SHORT).show()
+            }.setNeutralButton("DAFTAR MATCH") { _, _ -> showSavedMatchPicker() }
+            .show()
+    }
+
+    private fun showSavedPlayerPicker(nameA: EditText, nameB: EditText) {
+        val players = playerMatchLibrary.players()
+        if (players.isEmpty()) {
+            Toast.makeText(this, "Belum ada pemain tersimpan. Simpan pemain pertama dahulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = players.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("PILIH PLAYER 1")
+            .setItems(labels) { _, first ->
+                val a = players[first]
+                nameA.setText(a.name)
+                playerAUri = a.photoUri?.let { Uri.parse(it) }
+                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                AlertDialog.Builder(this).setTitle("PILIH PLAYER 2")
+                    .setItems(labels) { _, second ->
+                        val b = players[second]
+                        nameB.setText(b.name)
+                        playerBUri = b.photoUri?.let { Uri.parse(it) }
+                        sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                        status.text = "Pemain dipilih: ${a.name} vs ${b.name}"
+                    }.setNegativeButton("BATAL", null).show()
+            }.setNegativeButton("BATAL", null).show()
+    }
+
+    private fun showSavedMatchPicker() {
+        val matches = playerMatchLibrary.matches()
+        val players = playerMatchLibrary.players().associateBy { it.id }
+        if (matches.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("DAFTAR PERTANDINGAN")
+                .setMessage("Belum ada pertandingan tersimpan.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val labels = matches.map { match ->
+            "${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: "Player 2"} • ${match.eventName} • ${match.state}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("PILIH PERTANDINGAN")
+            .setItems(labels) { _, index ->
+                val match = matches[index]
+                val a = players[match.playerAId]
+                val b = players[match.playerBId]
+                sceneGraphics.teamA = a?.name ?: "PLAYER 1"
+                sceneGraphics.teamB = b?.name ?: "PLAYER 2"
+                sceneGraphics.headline = match.eventName
+                playerAUri = a?.photoUri?.let { Uri.parse(it) }
+                playerBUri = b?.photoUri?.let { Uri.parse(it) }
+                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                sceneGraphics.scoreA = 0
+                sceneGraphics.scoreB = 0
+                persistMatchScores()
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("scene_team_a", sceneGraphics.teamA)
+                    .putString("scene_team_b", sceneGraphics.teamB)
+                    .putString("scene_headline", sceneGraphics.headline)
+                    .putString("player_a_photo", playerAUri?.toString())
+                    .putString("player_b_photo", playerBUri?.toString()).apply()
+                playerMatchLibrary.setMatchState(match.id, "SELECTED")
+                applyScene("VS PLAYER")
+                status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
+            }.setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun hidePlayerOverlay() {
+        if (::sceneGraphics.isInitialized) {
+            sceneGraphics.visibility = View.GONE
+            status.text = "Overlay pemain disembunyikan • kamera dan live tetap berjalan."
+        }
+    }
+
+    private fun showCameraReadiness() {
+        val localReady = cameraProvider != null
+        val remoteReady = remoteActive
+        val message = buildString {
+            append("CAMERA 1 / FOLD 3: ").append(if (localReady) "READY" else "BELUM SIAP").append("\n")
+            append("CAMERA 2 / iPHONE 1: ").append(if (remoteReady) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n")
+            append("CAMERA 3 / iPHONE 2: BELUM DIPISAHKAN PADA BUILD INI\n\n")
+            append("Periksa preview setiap kamera sebelum siaran. Status READY hanya berdasarkan sinyal yang diterima aplikasi.")
+        }
+        AlertDialog.Builder(this).setTitle("CAMERA READINESS CHECK")
+            .setMessage(message).setPositiveButton("OK", null)
+            .setNeutralButton("SAMBUNG CAMERA 2") { _, _ -> connectRemoteCamera(2) }
+            .show()
     }
 
     private fun editSceneDetails() {
