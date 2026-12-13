@@ -889,7 +889,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 scene == "MULAI" && openingVideoUri != null -> {
                     sceneGraphics.visibility = View.GONE
                     sceneOverlay.visibility = View.GONE
-                    addVideoSource(openingVideoUri!!)
+                    addVideoSource(openingVideoUri!!, loop = false) { applyScene("HOST") }
                     status.text = "OPENING DS GAME AKTIF"
                 }
                 else -> {
@@ -1488,7 +1488,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
     }
 
-    private fun addVideoSource(uri: Uri) {
+    private fun addVideoSource(uri: Uri, loop: Boolean = true, onComplete: (() -> Unit)? = null) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         stopVideoSource()
         val texture = TextureView(this)
@@ -1505,7 +1505,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     videoPlayer = player
                     player.setDataSource(this@MainActivity, uri)
                     player.setSurface(surface)
-                    player.isLooping = true
+                    player.isLooping = loop
+                    player.setOnCompletionListener { onComplete?.invoke() }
                     player.setVolume(videoVolume, videoVolume)
                     player.setOnPreparedListener {
                         it.start()
