@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var remoteThread: Thread? = null
     private var remoteThread3: Thread? = null
     private val playerMatchLibrary by lazy { PlayerMatchLibrary(this) }
+    private var selectedMatchId: String? = null
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -1008,6 +1009,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setNegativeButton("LANJUT MATCH", null)
             .setPositiveButton("AKHIRI & TAMPILKAN HASIL") { _, _ ->
                 persistMatchScores()
+                selectedMatchId?.let { playerMatchLibrary.setMatchState(it, "COMPLETED") }
+                selectedMatchId = null
                 sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
                 sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
                 applyScene("HASIL")
@@ -1028,11 +1031,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun startNextMatch() {
+        val nextMatch = playerMatchLibrary.matches().firstOrNull { it.state == "UPCOMING" }
+        if (nextMatch != null) {
+            showSavedMatchPicker()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Pertandingan berikutnya?")
-            .setMessage("Skor akan direset menjadi 0–0. Nama dan foto pemain tetap tersimpan.")
+            .setMessage("Belum ada match UPCOMING di daftar. Buat pertandingan baru atau lanjutkan dengan pasangan pemain saat ini?")
             .setNegativeButton("BATAL", null)
-            .setPositiveButton("MULAI BERIKUTNYA") { _, _ ->
+            .setPositiveButton("GUNAKAN PASANGAN SAAT INI") { _, _ ->
                 sceneGraphics.scoreA = 0
                 sceneGraphics.scoreB = 0
                 persistMatchScores()
@@ -1040,7 +1048,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
                 applyScene("VS PLAYER")
                 status.text = "PERTANDINGAN BARU SIAP • skor 0 - 0"
-            }.show()
+            }
+            .setNeutralButton("BUAT MATCH") { _, _ -> showPlayerInput() }
+            .show()
     }
 
     private fun savePlayerPhoto(uri: Uri?, playerA: Boolean) {
@@ -1155,6 +1165,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     .putString("scene_headline", sceneGraphics.headline)
                     .putString("player_a_photo", playerAUri?.toString())
                     .putString("player_b_photo", playerBUri?.toString()).apply()
+                selectedMatchId = match.id
                 playerMatchLibrary.setMatchState(match.id, "SELECTED")
                 applyScene("VS PLAYER")
                 status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
