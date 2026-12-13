@@ -210,11 +210,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var remotePreviewWidthPercent = 30
     private var remotePreviewGravity = Gravity.TOP or Gravity.END
     private lateinit var remotePreview: ImageView
+    private lateinit var remotePreview3: ImageView
     private var networkServer: LanCameraServer? = null
     private val networkHandler = Handler(Looper.getMainLooper())
     @Volatile private var latestJpeg: ByteArray? = null
     @Volatile private var remoteActive = false
+    @Volatile private var remoteActive3 = false
     private var remoteThread: Thread? = null
+    private var remoteThread3: Thread? = null
     private val playerMatchLibrary by lazy { PlayerMatchLibrary(this) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -333,6 +336,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             elevation = dp(8).toFloat()
         }
         previewFrame.addView(remotePreview, FrameLayout.LayoutParams(dp(150), dp(84), remotePreviewGravity).apply {
+            setMargins(dp(8), dp(8), dp(8), dp(8))
+        })
+        remotePreview3 = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = dp(7).toFloat()
+                setStroke(dp(2), 0xFFFFB020.toInt())
+            }
+            elevation = dp(9).toFloat()
+        }
+        previewFrame.addView(remotePreview3, FrameLayout.LayoutParams(dp(130), dp(73), Gravity.TOP or Gravity.START).apply {
             setMargins(dp(8), dp(8), dp(8), dp(8))
         })
         enableRemotePreviewDragging()
@@ -793,10 +809,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun applyRemotePreviewLayout() {
         previewFrame.post {
             if (previewFrame.width <= 0 || previewFrame.height <= 0 || cameraLayoutMode == "SPLIT") return@post
-            val width = (previewFrame.width * remotePreviewWidthPercent / 100f).toInt()
-                .coerceAtLeast(dp(72))
+            val width = (previewFrame.width * remotePreviewWidthPercent / 100f).toInt().coerceAtLeast(dp(72))
             val height = (width * 9f / 16f).toInt().coerceAtLeast(dp(48))
             remotePreview.layoutParams = FrameLayout.LayoutParams(width, height, remotePreviewGravity).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(8))
+            }
+            val secondWidth = (previewFrame.width * 0.24f).toInt().coerceAtLeast(dp(68))
+            remotePreview3.layoutParams = FrameLayout.LayoutParams(secondWidth, (secondWidth * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.START).apply {
                 setMargins(dp(8), dp(8), dp(8), dp(8))
             }
         }
@@ -804,59 +823,54 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun setCameraLayout(mode: String) {
         cameraLayoutMode = mode
-        // Wait until the preview container has a measured size before dividing it.
         previewFrame.post {
             val frameWidth = previewFrame.width
             val frameHeight = previewFrame.height
             if (frameWidth <= 0 || frameHeight <= 0) return@post
-
             val halfWidth = (frameWidth / 2).coerceAtLeast(dp(1))
             when (cameraLayoutMode) {
                 "SPLIT" -> {
-                    previewView.layoutParams = FrameLayout.LayoutParams(
-                        halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START
-                    )
-                    remotePreview.layoutParams = FrameLayout.LayoutParams(
-                        halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END
-                    )
+                    previewView.layoutParams = FrameLayout.LayoutParams(halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START)
+                    remotePreview.layoutParams = FrameLayout.LayoutParams(halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
                     previewView.visibility = View.VISIBLE
                     remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
+                    remotePreview3.visibility = if (remoteActive3) View.VISIBLE else View.GONE
+                    if (remoteActive3) {
+                        val w = (frameWidth * 0.25f).toInt().coerceAtLeast(dp(72))
+                        remotePreview3.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
+                    }
                 }
                 "SINGLE" -> {
-                    previewView.layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    remotePreview.visibility = View.GONE
+                    previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     previewView.visibility = View.VISIBLE
+                    remotePreview.visibility = View.GONE
+                    remotePreview3.visibility = View.GONE
                 }
                 "REMOTE_SINGLE" -> {
-                    remotePreview.layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    remotePreview.scaleType = ImageView.ScaleType.CENTER_CROP
-                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
-                    val pipWidth = (frameWidth * 0.28f).toInt().coerceAtLeast(dp(96))
-                    previewView.layoutParams = FrameLayout.LayoutParams(
-                        pipWidth, (pipWidth * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END
-                    ).apply { setMargins(dp(10), dp(10), dp(14), dp(14)) }
+                    val chosen = if (remoteActive) remotePreview else remotePreview3
+                    chosen.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    chosen.scaleType = ImageView.ScaleType.CENTER_CROP
+                    chosen.visibility = if (remoteActive || remoteActive3) View.VISIBLE else View.GONE
+                    if (chosen === remotePreview) remotePreview3.visibility = View.GONE else remotePreview.visibility = View.GONE
+                    val pipWidth = (frameWidth * 0.25f).toInt().coerceAtLeast(dp(88))
+                    previewView.layoutParams = FrameLayout.LayoutParams(pipWidth, (pipWidth * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
                     previewView.visibility = View.VISIBLE
                     previewView.bringToFront()
                 }
                 else -> {
-                    previewView.layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    applyRemotePreviewLayout()
+                    previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     previewView.visibility = View.VISIBLE
+                    applyRemotePreviewLayout()
                     remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
+                    remotePreview3.visibility = if (remoteActive3) View.VISIBLE else View.GONE
                 }
             }
         }
         status.text = when (mode) {
-            "SPLIT" -> if (remoteActive) "Dua kamera aktif • tampilan berdampingan." else "Pilih CAMERA 2/3 untuk mengisi frame kedua."
+            "SPLIT" -> "Multi-camera • Fold3 + iPhone 1/2 sesuai koneksi."
             "SINGLE" -> "Layout satu kamera."
-            "REMOTE_SINGLE" -> if (remoteActive) "ARENA aktif • CAMERA 2 utama, kamera host PIP." else "Camera arena belum terhubung."
-            else -> if (remoteActive) "HOST aktif • kamera host utama, CAMERA 2 PIP." else "Mode HOST siap • sambungkan kamera kedua."
+            "REMOTE_SINGLE" -> if (remoteActive || remoteActive3) "Kamera remote utama • Fold3 sebagai PIP." else "Kamera remote belum terhubung."
+            else -> "HOST utama • kamera remote tampil sebagai PIP bila terhubung."
         }
     }
 
@@ -1153,16 +1167,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun showCameraReadiness() {
         val localReady = cameraProvider != null
-        val remoteReady = remoteActive
         val message = buildString {
             append("CAMERA 1 / FOLD 3: ").append(if (localReady) "READY" else "BELUM SIAP").append("\n")
-            append("CAMERA 2 / iPHONE 1: ").append(if (remoteReady) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n")
-            append("CAMERA 3 / iPHONE 2: BELUM DIPISAHKAN PADA BUILD INI\n\n")
-            append("Periksa preview setiap kamera sebelum siaran. Status READY hanya berdasarkan sinyal yang diterima aplikasi.")
+            append("CAMERA 2 / iPHONE 1: ").append(if (remoteActive) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n")
+            append("CAMERA 3 / iPHONE 2: ").append(if (remoteActive3) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n\n")
+            append("Pastikan gambar bergerak dan framing benar pada kedua preview iPhone. Jika kamera belum siap, sambungkan sebelum LIVE.")
         }
         AlertDialog.Builder(this).setTitle("CAMERA READINESS CHECK")
-            .setMessage(message).setPositiveButton("OK", null)
-            .setNeutralButton("SAMBUNG CAMERA 2") { _, _ -> connectRemoteCamera(2) }
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .setNeutralButton("SAMBUNG CAM 2") { _, _ -> connectRemoteCamera(2) }
+            .setNegativeButton("SAMBUNG CAM 3") { _, _ -> connectRemoteCamera(3) }
             .show()
     }
 
@@ -1459,7 +1474,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun connectRemoteCamera(number: Int) {
         val input = EditText(this).apply { hint = "Contoh: 192.168.1.25"; setSingleLine(true) }
         AlertDialog.Builder(this).setTitle("Sambungkan CAMERA $number")
-            .setMessage("Masukkan alamat IP HP kamera yang menjalankan mode KAMERA HP INI.")
+            .setMessage("Masukkan IP sumber kamera di jaringan Wi-Fi yang sama. Sumber harus menyediakan endpoint JPEG /snapshot pada port 8765.")
             .setView(input).setNegativeButton("BATAL", null)
             .setPositiveButton("SAMBUNG") { _, _ ->
                 val host = input.text.toString().trim().removePrefix("http://").removeSuffix("/").removeSuffix(":8765")
@@ -1468,46 +1483,69 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun startRemotePreview(host: String, number: Int) {
-        stopRemoteCamera()
-        remoteActive = true
-        previewView.visibility = View.VISIBLE
-        remotePreview.visibility = View.VISIBLE
+        if (number !in 2..3) return
+        stopRemoteCamera(number)
+        val target = if (number == 2) remotePreview else remotePreview3
+        if (number == 2) remoteActive = true else remoteActive3 = true
+        target.visibility = View.VISIBLE
         setCameraLayout(cameraLayoutMode)
         status.text = "Menghubungkan CAMERA $number ke $host..."
-        remoteThread = Thread {
-            while (remoteActive) {
+        val worker = Thread {
+            while (if (number == 2) remoteActive else remoteActive3) {
                 var connection: HttpURLConnection? = null
                 try {
                     connection = (URL("http://$host:8765/snapshot").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 2500
-                        readTimeout = 2500
+                        connectTimeout = 1800
+                        readTimeout = 1800
                         useCaches = false
                     }
                     val bytes = connection.inputStream.use { it.readBytes() }
                     val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    if (bitmap != null) runOnUiThread {
-                        if (remoteActive) {
-                            remotePreview.setImageBitmap(bitmap)
-                            status.text = "CAMERA $number TERHUBUNG • $host • jaringan lokal"
+                        ?: throw IllegalStateException("Frame JPEG tidak valid")
+                    runOnUiThread {
+                        val stillActive = if (number == 2) remoteActive else remoteActive3
+                        if (stillActive) {
+                            val old = target.drawable
+                            target.setImageBitmap(bitmap)
+                            if (old is android.graphics.drawable.BitmapDrawable) {
+                                val oldBitmap = old.bitmap
+                                if (oldBitmap !== bitmap && !oldBitmap.isRecycled) oldBitmap.recycle()
+                            }
+                            status.text = "CAMERA $number TERHUBUNG • $host • Wi-Fi"
                         } else bitmap.recycle()
                     }
                 } catch (_: Exception) {
-                    runOnUiThread { if (remoteActive) status.text = "CAMERA $number terputus / belum dapat dijangkau." }
-                    try { Thread.sleep(700) } catch (_: InterruptedException) { }
+                    runOnUiThread {
+                        if (if (number == 2) remoteActive else remoteActive3) {
+                            status.text = "CAMERA $number kehilangan sinyal • mencoba sambung ulang..."
+                        }
+                    }
+                    try { Thread.sleep(600) } catch (_: InterruptedException) { break }
                 } finally { connection?.disconnect() }
-                try { Thread.sleep(100) } catch (_: InterruptedException) { }
+                try { Thread.sleep(90) } catch (_: InterruptedException) { break }
             }
-        }.also { it.start() }
+        }.apply { name = "DS-Remote-Camera-$number"; isDaemon = true }
+        if (number == 2) remoteThread = worker else remoteThread3 = worker
+        worker.start()
     }
 
-    private fun stopRemoteCamera() {
-        remoteActive = false
-        remoteThread?.interrupt()
-        remoteThread = null
-        remotePreview.setImageDrawable(null)
-        remotePreview.visibility = View.GONE
+    private fun stopRemoteCamera(number: Int? = null) {
+        if (number == null || number == 2) {
+            remoteActive = false
+            remoteThread?.interrupt()
+            remoteThread = null
+            remotePreview.setImageDrawable(null)
+            remotePreview.visibility = View.GONE
+        }
+        if (number == null || number == 3) {
+            remoteActive3 = false
+            remoteThread3?.interrupt()
+            remoteThread3 = null
+            remotePreview3.setImageDrawable(null)
+            remotePreview3.visibility = View.GONE
+        }
         previewView.visibility = View.VISIBLE
-        setCameraLayout("SINGLE")
+        if (::previewFrame.isInitialized) setCameraLayout(cameraLayoutMode)
     }
 
     private fun startCamera() {
