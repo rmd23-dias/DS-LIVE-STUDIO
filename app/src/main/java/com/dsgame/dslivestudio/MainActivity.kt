@@ -12,6 +12,7 @@ import android.widget.SeekBar
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageFormat
 import android.graphics.Rect
@@ -77,6 +78,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var status: TextView
     private lateinit var sceneOverlay: TextView
     private lateinit var sceneGraphics: SceneGraphicsView
+    private var playerAUri: Uri? = null
+    private var playerBUri: Uri? = null
     private lateinit var cameraExecutor: ExecutorService
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
@@ -228,6 +231,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) addVideoSource(uri)
     }
+    private val playerAImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, true) }
+    private val playerBImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, false) }
     private var breakVideoUri: Uri? = null
     private val breakVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
