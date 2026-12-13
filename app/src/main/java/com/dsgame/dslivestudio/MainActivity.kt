@@ -310,8 +310,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setMargins(dp(8), dp(8), dp(8), dp(8))
         })
         enableRemotePreviewDragging()
-        breakVideoUri = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
-            .getString("break_video_uri", null)?.let { Uri.parse(it) }
+        val studioPrefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        breakVideoUri = studioPrefs.getString("break_video_uri", null)?.let { Uri.parse(it) }
+        playerAUri = studioPrefs.getString("player_a_photo", null)?.let { Uri.parse(it) }
+        playerBUri = studioPrefs.getString("player_b_photo", null)?.let { Uri.parse(it) }
         sceneGraphics = SceneGraphicsView(this).apply {
             visibility = View.GONE
             isClickable = false
@@ -349,6 +351,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             sceneRow.addView(makeButton(scene) { applyScene(scene) },
                 LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         }
+        sceneRow.addView(makeButton("HOST") { applyScene("HOST") },
+            LinearLayout.LayoutParams(dp(82), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("ARENA") { applyScene("ARENA") },
+            LinearLayout.LayoutParams(dp(82), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("VS PLAYER") { applyScene("VS PLAYER") },
+            LinearLayout.LayoutParams(dp(108), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("DATA PEMAIN") { showPlayerInput() },
+            LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("VIDEO IKLAN") { breakVideoPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT INFO") { editSceneDetails() },
@@ -750,6 +760,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     remotePreview.visibility = View.GONE
                     previewView.visibility = View.VISIBLE
                 }
+                "REMOTE_SINGLE" -> {
+                    remotePreview.layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    remotePreview.scaleType = ImageView.ScaleType.CENTER_CROP
+                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
+                    val pipWidth = (frameWidth * 0.28f).toInt().coerceAtLeast(dp(96))
+                    previewView.layoutParams = FrameLayout.LayoutParams(
+                        pipWidth, (pipWidth * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END
+                    ).apply { setMargins(dp(10), dp(10), dp(14), dp(14)) }
+                    previewView.visibility = View.VISIBLE
+                    previewView.bringToFront()
+                }
                 else -> {
                     previewView.layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -763,7 +786,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         status.text = when (mode) {
             "SPLIT" -> if (remoteActive) "Dua kamera aktif • tampilan berdampingan." else "Pilih CAMERA 2/3 untuk mengisi frame kedua."
             "SINGLE" -> "Layout satu kamera."
-            else -> if (remoteActive) "Dua kamera aktif • mode PIP." else "Mode PIP siap • sambungkan kamera kedua."
+            "REMOTE_SINGLE" -> if (remoteActive) "ARENA aktif • CAMERA 2 utama, kamera host PIP." else "Camera arena belum terhubung."
+            else -> if (remoteActive) "HOST aktif • kamera host utama, CAMERA 2 PIP." else "Mode HOST siap • sambungkan kamera kedua."
         }
     }
 
@@ -833,7 +857,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 "HOST" -> setCameraLayout("PIP")
                 "ARENA" -> {
                     if (remoteActive) setCameraLayout("REMOTE_SINGLE")
-                    else status.text = "Camera arena belum terhubung. Sambungkan CAMERA 2."
+                    else status.text = "Camera arena belum terhubung. Sambungkan CAMERA 2 terlebih dahulu."
                 }
                 "VS" -> {
                     setCameraLayout("SINGLE")
@@ -867,9 +891,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun savePlayerPhoto(uri: Uri?, playerA: Boolean) {
         if (uri == null) return
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-        if (playerA) playerAUri = uri else playerBUri = uri
+        if (playerA) {
+            playerAUri = uri
+            sceneGraphics.playerAImage = loadPlayerBitmap(uri)
+        } else {
+            playerBUri = uri
+            sceneGraphics.playerBImage = loadPlayerBitmap(uri)
+        }
         getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
             .putString(if (playerA) "player_a_photo" else "player_b_photo", uri.toString()).apply()
+        sceneGraphics.invalidate()
         status.text = if (playerA) "Foto Player 1 tersimpan." else "Foto Player 2 tersimpan."
     }
 
