@@ -1533,8 +1533,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     runOnUiThread {
                         if (if (number == 2) remoteActive else remoteActive3) {
                             status.text = "CAMERA $number kehilangan sinyal • mencoba sambung ulang..."
-                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 2 && isRemoteCameraReady(3)) setCameraLayout("REMOTE_SINGLE")
-                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 3 && isRemoteCameraReady(2)) setCameraLayout("REMOTE_SINGLE")
+                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 2 && isRemoteCameraReady(3)) {
+                                setCameraLayout("REMOTE_SINGLE")
+                            } else if (cameraLayoutMode == "REMOTE_SINGLE" && number == 3 && isRemoteCameraReady(2)) {
+                                setCameraLayout("REMOTE_SINGLE")
+                            } else {
+                                setCameraLayout(cameraLayoutMode)
+                            }
                         }
                     }
                     try { Thread.sleep(600) } catch (_: InterruptedException) { break }
@@ -2075,8 +2080,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (!allCamerasReady && !preflightOverride) {
             val missing = buildList {
                 if (cameraProvider == null) add("Fold 3")
-                if (!remoteActive) add("iPhone 1 / Camera 2")
-                if (!remoteActive3) add("iPhone 2 / Camera 3")
+                if (!isRemoteCameraReady(2)) add("iPhone 1 / Camera 2")
+                if (!isRemoteCameraReady(3)) add("iPhone 2 / Camera 3")
             }
             AlertDialog.Builder(this).setTitle("PEMERIKSAAN SEBELUM LIVE")
                 .setMessage("Kamera belum semuanya siap: ${missing.joinToString(", ")}. Periksa preview terlebih dahulu. Kamu tetap bisa melanjutkan dengan kamera yang tersedia jika memang diperlukan.")
