@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
     @Volatile private var isLiveStreaming = false
+    private var preflightOverride = false
     private lateinit var liveButton: Button
     private val capturePreviewTicker = object : Runnable {
         override fun run() {
@@ -1853,6 +1854,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         texture.bringToFront()
         sceneOverlay.bringToFront()
         remotePreview.bringToFront()
+        remotePreview3.bringToFront()
     }
 
     private fun stopVideoSource() {
@@ -1940,7 +1942,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 })
             }
         }
-        val sources = makePanel("SCENES & SOURCES", 190)
+        val compactDex = resources.configuration.screenWidthDp < 1000
+        val sources = makePanel("SCENES & SOURCES", if (compactDex) 150 else 190)
         val sourceActions = listOf<Pair<String, () -> Unit>>(
             Pair("MULAI") { applyScene("MULAI") },
             Pair("MATCH") { applyScene("MATCH") },
@@ -1985,7 +1988,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             addView(makeButton("SIMPAN SCENE") { saveSceneDialog() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         }
         center.addView(sceneControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
-        val controls = makePanel("AUDIO & OUTPUT", 220)
+        val controls = makePanel("AUDIO & OUTPUT", if (compactDex) 175 else 220)
         val micButton = makeButton(if (microphoneMuted) "MIC: MUTE" else "MIC: ON") { toggleMicrophoneMute() }
         controls.addView(micButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
         controls.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
@@ -2043,6 +2046,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             stopLiveStream()
             return
         }
+        val allCamerasReady = cameraProvider != null && remoteActive && remoteActive3
+        if (!allCamerasReady && !preflightOverride) {
+            val missing = buildList {
+                if (cameraProvider == null) add("Fold 3")
+                if (!remoteActive) add("iPhone 1 / Camera 2")
+                if (!remoteActive3) add("iPhone 2 / Camera 3")
+            }
+            AlertDialog.Builder(this).setTitle("PEMERIKSAAN SEBELUM LIVE")
+                .setMessage("Kamera belum semuanya siap: ${missing.joinToString(", ")}. Periksa preview terlebih dahulu. Kamu tetap bisa melanjutkan dengan kamera yang tersedia jika memang diperlukan.")
+                .setNegativeButton("CEK KAMERA") { _, _ -> showCameraReadiness() }
+                .setPositiveButton("LANJUT DENGAN KAMERA TERSEDIA") { _, _ ->
+                    preflightOverride = true
+                    showLiveSettings()
+                }
+                .show()
+            return
+        }
+        preflightOverride = false
         val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
         val platforms = arrayOf("YouTube", "Facebook", "TikTok")
         fun platformId(name: String) = name.lowercase(Locale.US)
