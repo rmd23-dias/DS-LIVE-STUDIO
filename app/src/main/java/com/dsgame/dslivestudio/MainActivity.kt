@@ -415,6 +415,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
 
+        val matchControlScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        val matchControlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        matchControlRow.addView(makeButton("P1 −") { adjustMatchScore(true, -1) },
+            LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(4) })
+        matchControlRow.addView(makeButton("P1 +") { adjustMatchScore(true, 1) },
+            LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(8) })
+        matchControlRow.addView(makeButton("P2 −") { adjustMatchScore(false, -1) },
+            LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(4) })
+        matchControlRow.addView(makeButton("P2 +") { adjustMatchScore(false, 1) },
+            LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(8) })
+        matchControlRow.addView(makeButton("AKHIRI TANDING") { confirmEndMatch() },
+            LinearLayout.LayoutParams(dp(150), dp(40)).apply { marginEnd = dp(4) })
+        matchControlRow.addView(makeButton("KEMBALI MATCH") { returnToMatch() },
+            LinearLayout.LayoutParams(dp(142), dp(40)).apply { marginEnd = dp(4) })
+        matchControlRow.addView(makeButton("PERTANDINGAN BERIKUTNYA") { startNextMatch() },
+            LinearLayout.LayoutParams(dp(210), dp(40)))
+        matchControlScroll.addView(matchControlRow)
+        root.addView(matchControlScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        ))
+
         val toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, dp(2), 0, dp(4))
@@ -939,6 +963,62 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
 
+
+    private fun persistMatchScores() {
+        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+            .putInt("scene_score_a", sceneGraphics.scoreA)
+            .putInt("scene_score_b", sceneGraphics.scoreB).apply()
+        sceneGraphics.invalidate()
+    }
+
+    private fun adjustMatchScore(playerA: Boolean, delta: Int) {
+        if (playerA) sceneGraphics.scoreA = (sceneGraphics.scoreA + delta).coerceIn(0, 99)
+        else sceneGraphics.scoreB = (sceneGraphics.scoreB + delta).coerceIn(0, 99)
+        persistMatchScores()
+        status.text = "SKOR ${sceneGraphics.teamA}: ${sceneGraphics.scoreA}  •  ${sceneGraphics.teamB}: ${sceneGraphics.scoreB}"
+    }
+
+    private fun confirmEndMatch() {
+        AlertDialog.Builder(this)
+            .setTitle("Akhiri pertandingan?")
+            .setMessage("Skor akhir ${sceneGraphics.teamA} ${sceneGraphics.scoreA} – ${sceneGraphics.scoreB} ${sceneGraphics.teamB}. Tampilkan hasil dan pemenang di siaran?")
+            .setNegativeButton("LANJUT MATCH", null)
+            .setPositiveButton("AKHIRI & TAMPILKAN HASIL") { _, _ ->
+                persistMatchScores()
+                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                applyScene("HASIL")
+                val winner = when {
+                    sceneGraphics.scoreA > sceneGraphics.scoreB -> sceneGraphics.teamA
+                    sceneGraphics.scoreB > sceneGraphics.scoreA -> sceneGraphics.teamB
+                    else -> "HASIL SERI"
+                }
+                status.text = if (winner == "HASIL SERI") "PERTANDINGAN BERAKHIR • HASIL SERI"
+                    else "PEMENANG PERTANDINGAN: $winner"
+            }.show()
+    }
+
+    private fun returnToMatch() {
+        persistMatchScores()
+        applyScene("MATCH")
+        status.text = "Kembali ke MATCH • skor tetap ${sceneGraphics.scoreA} - ${sceneGraphics.scoreB}"
+    }
+
+    private fun startNextMatch() {
+        AlertDialog.Builder(this)
+            .setTitle("Pertandingan berikutnya?")
+            .setMessage("Skor akan direset menjadi 0–0. Nama dan foto pemain tetap tersimpan.")
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("MULAI BERIKUTNYA") { _, _ ->
+                sceneGraphics.scoreA = 0
+                sceneGraphics.scoreB = 0
+                persistMatchScores()
+                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                applyScene("VS PLAYER")
+                status.text = "PERTANDINGAN BARU SIAP • skor 0 - 0"
+            }.show()
+    }
 
     private fun savePlayerPhoto(uri: Uri?, playerA: Boolean) {
         if (uri == null) return
@@ -1732,6 +1812,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             Pair("ISTIRAHAT") { applyScene("ISTIRAHAT") },
             Pair("HASIL") { applyScene("HASIL") },
             Pair("EDIT INFO SCENE") { editSceneDetails() },
+            Pair("P1 +1") { adjustMatchScore(true, 1) },
+            Pair("P1 -1") { adjustMatchScore(true, -1) },
+            Pair("P2 +1") { adjustMatchScore(false, 1) },
+            Pair("P2 -1") { adjustMatchScore(false, -1) },
+            Pair("AKHIRI PERTANDINGAN") { confirmEndMatch() },
+            Pair("KEMBALI KE MATCH") { returnToMatch() },
+            Pair("PERTANDINGAN BERIKUTNYA") { startNextMatch() },
             Pair("+ VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
             Pair("TANGKAP LAYAR") { toggleScreenCapture() },
             Pair("CROP AREA") { showCaptureCropDialog() },
