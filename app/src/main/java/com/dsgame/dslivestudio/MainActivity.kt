@@ -234,6 +234,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val playerAImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, true) }
     private val playerBImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, false) }
     private var breakVideoUri: Uri? = null
+    private var openingVideoUri: Uri? = null
+    private val openingVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            openingVideoUri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                .putString("opening_video_uri", uri.toString()).apply()
+            status.text = "Video opening tersimpan. Tekan MULAI untuk memutarnya."
+            Toast.makeText(this, "Video opening berhasil dipilih", Toast.LENGTH_SHORT).show()
+        }
+    }
     private val breakVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -312,6 +323,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         enableRemotePreviewDragging()
         val studioPrefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
         breakVideoUri = studioPrefs.getString("break_video_uri", null)?.let { Uri.parse(it) }
+        openingVideoUri = studioPrefs.getString("opening_video_uri", null)?.let { Uri.parse(it) }
         playerAUri = studioPrefs.getString("player_a_photo", null)?.let { Uri.parse(it) }
         playerBUri = studioPrefs.getString("player_b_photo", null)?.let { Uri.parse(it) }
         sceneGraphics = SceneGraphicsView(this).apply {
@@ -359,6 +371,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(108), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("DATA PEMAIN") { showPlayerInput() },
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("VIDEO OPENING") { openingVideoPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(124), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("VIDEO IKLAN") { breakVideoPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT INFO") { editSceneDetails() },
@@ -865,16 +879,25 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
                 }
             }
-            if (scene == "ISTIRAHAT" && breakVideoUri != null) {
-                sceneGraphics.visibility = View.GONE
-                sceneOverlay.visibility = View.GONE
-                addVideoSource(breakVideoUri!!)
-                status.text = "VIDEO IKLAN ISTIRAHAT AKTIF"
-            } else {
-                if (scene != "ISTIRAHAT" && videoTexture != null) stopVideoSource()
-                sceneGraphics.scene = selected
-                sceneGraphics.visibility = View.VISIBLE
-                sceneOverlay.visibility = View.GONE
+            when {
+                scene == "ISTIRAHAT" && breakVideoUri != null -> {
+                    sceneGraphics.visibility = View.GONE
+                    sceneOverlay.visibility = View.GONE
+                    addVideoSource(breakVideoUri!!)
+                    status.text = "VIDEO IKLAN ISTIRAHAT AKTIF"
+                }
+                scene == "MULAI" && openingVideoUri != null -> {
+                    sceneGraphics.visibility = View.GONE
+                    sceneOverlay.visibility = View.GONE
+                    addVideoSource(openingVideoUri!!)
+                    status.text = "OPENING DS GAME AKTIF"
+                }
+                else -> {
+                    if (videoTexture != null) stopVideoSource()
+                    sceneGraphics.scene = selected
+                    sceneGraphics.visibility = View.VISIBLE
+                    sceneOverlay.visibility = View.GONE
+                }
             }
             sceneOverlay.text = when (selected) {
                 "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
@@ -883,7 +906,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
                 else -> scene
             }
-            if (scene != "ISTIRAHAT" || breakVideoUri == null) status.text = "Scene aktif: $scene"
+            if ((scene != "ISTIRAHAT" || breakVideoUri == null) &&
+                (scene != "MULAI" || openingVideoUri == null)) status.text = "Scene aktif: $scene"
         }
     }
 
