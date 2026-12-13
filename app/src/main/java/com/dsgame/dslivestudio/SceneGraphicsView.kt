@@ -1,0 +1,94 @@
+package com.dsgame.dslivestudio
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.View
+
+class SceneGraphicsView(context: Context) : View(context) {
+    var scene: String = "MULAI"
+        set(value) { field = value; invalidate() }
+    var headline: String = "DS GAME"
+        set(value) { field = value; invalidate() }
+    var subtitle: String = "SIARAN SEGERA DIMULAI"
+        set(value) { field = value; invalidate() }
+    var teamA: String = "PLAYER 1"
+        set(value) { field = value; invalidate() }
+    var teamB: String = "PLAYER 2"
+        set(value) { field = value; invalidate() }
+    var scoreA: Int = 0
+        set(value) { field = value.coerceIn(0, 99); invalidate() }
+    var scoreB: Int = 0
+        set(value) { field = value.coerceIn(0, 99); invalidate() }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD) }
+    private val white = Color.WHITE
+    private val blue = Color.rgb(0, 112, 255)
+    private val cyan = Color.rgb(0, 210, 255)
+    private val red = Color.rgb(235, 45, 65)
+    private val dark = Color.rgb(5, 12, 28)
+
+    private fun panel(c: Canvas, rect: RectF, color: Int, radius: Float = 12f) {
+        paint.color = color
+        c.drawRoundRect(rect, radius, radius, paint)
+    }
+    private fun text(c: Canvas, value: String, x: Float, y: Float, size: Float, color: Int = white, align: Paint.Align = Paint.Align.LEFT) {
+        paint.color = color
+        paint.textSize = size
+        paint.textAlign = align
+        paint.setShadowLayer(2f, 1f, 2f, Color.BLACK)
+        c.drawText(value, x, y, paint)
+        paint.clearShadowLayer()
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w < 2f || h < 2f) return
+        val sx = w / 1280f
+        val sy = h / 720f
+        val save = canvas.save()
+        canvas.scale(sx, sy)
+        when (scene) {
+            "MULAI" -> {
+                panel(canvas, RectF(250f, 48f, 1030f, 168f), 0xD9001028.toInt(), 20f)
+                panel(canvas, RectF(278f, 65f, 1002f, 74f), blue, 5f)
+                text(canvas, headline.uppercase(), 640f, 112f, 38f, cyan, Paint.Align.CENTER)
+                text(canvas, subtitle.uppercase(), 640f, 148f, 24f, white, Paint.Align.CENTER)
+                panel(canvas, RectF(420f, 635f, 860f, 690f), 0xD9001028.toInt(), 14f)
+                text(canvas, "DS GAME  •  LIVE BROADCAST", 640f, 671f, 22f, white, Paint.Align.CENTER)
+            }
+            "MATCH" -> {
+                panel(canvas, RectF(250f, 28f, 1030f, 145f), 0xE6001028.toInt(), 18f)
+                panel(canvas, RectF(270f, 43f, 365f, 83f), red, 9f)
+                text(canvas, "● LIVE", 317f, 70f, 22f, white, Paint.Align.CENTER)
+                text(canvas, teamA.uppercase().take(18), 400f, 76f, 27f, white)
+                text(canvas, "$scoreA  -  $scoreB", 640f, 113f, 42f, cyan, Paint.Align.CENTER)
+                text(canvas, teamB.uppercase().take(18), 880f, 76f, 27f, white, Paint.Align.RIGHT)
+                panel(canvas, RectF(350f, 635f, 930f, 690f), 0xD9001028.toInt(), 12f)
+                text(canvas, "MATCH BERLANGSUNG  •  DS GAME", 640f, 670f, 23f, white, Paint.Align.CENTER)
+            }
+            "ISTIRAHAT" -> {
+                panel(canvas, RectF(260f, 230f, 1020f, 485f), 0xE6001028.toInt(), 24f)
+                panel(canvas, RectF(470f, 258f, 810f, 270f), blue, 6f)
+                text(canvas, "ISTIRAHAT", 640f, 350f, 58f, cyan, Paint.Align.CENTER)
+                text(canvas, subtitle.uppercase(), 640f, 405f, 27f, white, Paint.Align.CENTER)
+                text(canvas, "DS GAME  •  LIVE AKAN SEGERA KEMBALI", 640f, 455f, 20f, white, Paint.Align.CENTER)
+            }
+            "HASIL" -> {
+                panel(canvas, RectF(220f, 165f, 1060f, 550f), 0xE8001028.toInt(), 24f)
+                text(canvas, "HASIL PERTANDINGAN", 640f, 230f, 38f, cyan, Paint.Align.CENTER)
+                text(canvas, teamA.uppercase().take(18), 430f, 340f, 30f, white, Paint.Align.CENTER)
+                text(canvas, "$scoreA  -  $scoreB", 640f, 360f, 58f, cyan, Paint.Align.CENTER)
+                text(canvas, teamB.uppercase().take(18), 850f, 340f, 30f, white, Paint.Align.CENTER)
+                val winner = when { scoreA > scoreB -> teamA; scoreB > scoreA -> teamB; else -> "HASIL SERI" }
+                text(canvas, if (winner == "HASIL SERI") winner else "PEMENANG: ${winner.uppercase().take(22)}", 640f, 430f, 29f, 0xFFFFD45A.toInt(), Paint.Align.CENTER)
+                text(canvas, subtitle.uppercase(), 640f, 490f, 20f, white, Paint.Align.CENTER)
+            }
+        }
+        canvas.restoreToCount(save)
+    }
+}
