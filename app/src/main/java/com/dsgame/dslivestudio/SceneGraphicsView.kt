@@ -104,14 +104,26 @@ class SceneGraphicsView(context: Context) : View(context) {
                 text(canvas, "DS GAME  •  LIVE AKAN SEGERA KEMBALI", 640f, 455f, 20f, white, Paint.Align.CENTER)
             }
             "HASIL" -> {
-                panel(canvas, RectF(220f, 165f, 1060f, 550f), 0xE8001028.toInt(), 24f)
-                text(canvas, "HASIL PERTANDINGAN", 640f, 230f, 38f, cyan, Paint.Align.CENTER)
-                text(canvas, teamA.uppercase().take(18), 430f, 340f, 30f, white, Paint.Align.CENTER)
-                text(canvas, "$scoreA  -  $scoreB", 640f, 360f, 58f, cyan, Paint.Align.CENTER)
-                text(canvas, teamB.uppercase().take(18), 850f, 340f, 30f, white, Paint.Align.CENTER)
-                val winner = when { scoreA > scoreB -> teamA; scoreB > scoreA -> teamB; else -> "HASIL SERI" }
-                text(canvas, if (winner == "HASIL SERI") winner else "PEMENANG: ${winner.uppercase().take(22)}", 640f, 430f, 29f, 0xFFFFD45A.toInt(), Paint.Align.CENTER)
-                text(canvas, subtitle.uppercase(), 640f, 490f, 20f, white, Paint.Align.CENTER)
+                panel(canvas, RectF(160f, 105f, 1120f, 615f), 0xF0001028.toInt(), 28f)
+                text(canvas, "FULL TIME  •  HASIL PERTANDINGAN", 640f, 175f, 36f, cyan, Paint.Align.CENTER)
+                val aWon = scoreA > scoreB
+                val bWon = scoreB > scoreA
+                val tie = scoreA == scoreB
+                val gold = 0xFFFFD45A.toInt()
+                val winnerColor = 0xFF16D98A.toInt()
+                panel(canvas, RectF(245f, 220f, 510f, 485f), if (aWon) 0xCC075A46.toInt() else 0xCC063B83.toInt(), 22f)
+                panel(canvas, RectF(770f, 220f, 1035f, 485f), if (bWon) 0xCC075A46.toInt() else 0xCC8A1728.toInt(), 22f)
+                playerAImage?.let { canvas.drawBitmap(it, null, RectF(300f, 238f, 455f, 370f), paint) }
+                playerBImage?.let { canvas.drawBitmap(it, null, RectF(825f, 238f, 980f, 370f), paint) }
+                text(canvas, teamA.uppercase().take(18), 377f, 410f, 27f, white, Paint.Align.CENTER)
+                text(canvas, teamB.uppercase().take(18), 902f, 410f, 27f, white, Paint.Align.CENTER)
+                if (aWon) text(canvas, "PEMENANG", 377f, 455f, 22f, gold, Paint.Align.CENTER)
+                if (bWon) text(canvas, "PEMENANG", 902f, 455f, 22f, gold, Paint.Align.CENTER)
+                text(canvas, "$scoreA  -  $scoreB", 640f, 365f, 58f, cyan, Paint.Align.CENTER)
+                text(canvas, "VS", 640f, 415f, 24f, white, Paint.Align.CENTER)
+                val winner = when { aWon -> teamA; bWon -> teamB; else -> "HASIL SERI" }
+                text(canvas, if (tie) "PERTANDINGAN SERI" else "JUARA: ${winner.uppercase().take(22)}", 640f, 535f, 34f, if (tie) white else winnerColor, Paint.Align.CENTER)
+                text(canvas, subtitle.uppercase().take(55), 640f, 575f, 20f, white, Paint.Align.CENTER)
             }
         }
         canvas.restoreToCount(save)
