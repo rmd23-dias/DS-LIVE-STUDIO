@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var previewFrame: FrameLayout
     private lateinit var status: TextView
     private lateinit var sceneOverlay: TextView
+    private lateinit var sceneGraphics: SceneGraphicsView
     private lateinit var cameraExecutor: ExecutorService
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
@@ -293,6 +294,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setMargins(dp(8), dp(8), dp(8), dp(8))
         })
         enableRemotePreviewDragging()
+        sceneGraphics = SceneGraphicsView(this).apply {
+            visibility = View.GONE
+            isClickable = false
+            val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            headline = prefs.getString("scene_headline", "DS GAME") ?: "DS GAME"
+            subtitle = prefs.getString("scene_subtitle", "SIARAN SEGERA DIMULAI") ?: "SIARAN SEGERA DIMULAI"
+            teamA = prefs.getString("scene_team_a", "PLAYER 1") ?: "PLAYER 1"
+            teamB = prefs.getString("scene_team_b", "PLAYER 2") ?: "PLAYER 2"
+            scoreA = prefs.getInt("scene_score_a", 0)
+            scoreB = prefs.getInt("scene_score_b", 0)
+        }
+        previewFrame.addView(sceneGraphics, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -316,7 +331,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             sceneRow.addView(makeButton(scene) { applyScene(scene) },
                 LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         }
-        sceneRow.addView(makeButton("EDIT TEKS") { editText(sceneOverlay) },
+        sceneRow.addView(makeButton("EDIT INFO") { editSceneDetails() },
+            LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("EDIT TEKS") { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
             LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("SIMPAN SCENE") { saveSceneDialog() },
             LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
@@ -791,6 +808,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun applyScene(scene: String) {
         showSceneTransition {
+            sceneGraphics.scene = scene
+            sceneGraphics.visibility = View.VISIBLE
+            sceneOverlay.visibility = View.GONE
             sceneOverlay.text = when (scene) {
                 "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
                 "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
@@ -798,8 +818,49 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
                 else -> scene
             }
-            status.text = "Scene preview: $scene"
+            status.text = "Scene grafis aktif: $scene"
         }
+    }
+
+    private fun editSceneDetails() {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val fields = listOf(
+            EditText(this).apply { hint = "Judul / nama acara"; setSingleLine(true); setText(sceneGraphics.headline) },
+            EditText(this).apply { hint = "Subjudul / keterangan"; setSingleLine(true); setText(sceneGraphics.subtitle) },
+            EditText(this).apply { hint = "Nama pemain / tim 1"; setSingleLine(true); setText(sceneGraphics.teamA) },
+            EditText(this).apply { hint = "Nama pemain / tim 2"; setSingleLine(true); setText(sceneGraphics.teamB) },
+            EditText(this).apply { hint = "Skor tim 1"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(sceneGraphics.scoreA.toString()) },
+            EditText(this).apply { hint = "Skor tim 2"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(sceneGraphics.scoreB.toString()) }
+        )
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            fields.forEach { addView(it) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("EDIT INFORMASI SCENE")
+            .setMessage("Informasi ini dipakai pada tampilan MATCH dan HASIL. Judul dan subjudul dipakai pada MULAI dan ISTIRAHAT.")
+            .setView(layout)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val title = fields[0].text.toString().trim().ifBlank { "DS GAME" }
+                val sub = fields[1].text.toString().trim().ifBlank { "SIARAN SEGERA DIMULAI" }
+                val a = fields[2].text.toString().trim().ifBlank { "PLAYER 1" }
+                val b = fields[3].text.toString().trim().ifBlank { "PLAYER 2" }
+                val sa = fields[4].text.toString().toIntOrNull()?.coerceIn(0, 99) ?: 0
+                val sb = fields[5].text.toString().toIntOrNull()?.coerceIn(0, 99) ?: 0
+                sceneGraphics.headline = title
+                sceneGraphics.subtitle = sub
+                sceneGraphics.teamA = a
+                sceneGraphics.teamB = b
+                sceneGraphics.scoreA = sa
+                sceneGraphics.scoreB = sb
+                prefs.edit().putString("scene_headline", title).putString("scene_subtitle", sub)
+                    .putString("scene_team_a", a).putString("scene_team_b", b)
+                    .putInt("scene_score_a", sa).putInt("scene_score_b", sb).apply()
+                sceneGraphics.invalidate()
+                status.text = "Informasi scene berhasil disimpan."
+            }.show()
     }
 
 
@@ -1437,6 +1498,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             Pair("MATCH") { applyScene("MATCH") },
             Pair("ISTIRAHAT") { applyScene("ISTIRAHAT") },
             Pair("HASIL") { applyScene("HASIL") },
+            Pair("EDIT INFO SCENE") { editSceneDetails() },
             Pair("+ VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
             Pair("TANGKAP LAYAR") { toggleScreenCapture() },
             Pair("CROP AREA") { showCaptureCropDialog() },
