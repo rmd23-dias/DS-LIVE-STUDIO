@@ -1,18 +1,40 @@
 # DS LIVE STUDIO
 
-Android studio app by **DS GAME – RMD**.
+Android live-production studio by **DS GAME – RMD**.
 
-## Current build (0.2.0)
-- Live camera preview (front/back switch)
-- Local MP4 recording to Movies/DS Live Studio
-- Requests FHD quality first, then falls back to HD/SD when unsupported
-- Dark touch-friendly dashboard
+## Current development build: 0.7.0
+
+### Implemented in source
+- CameraX local camera preview with front/back switching.
+- Scene controls for HOST, ARENA, VS PLAYER, MATCH, break, and results.
+- Player photo/name overlay and hide-overlay control.
+- Local player profile and match list stored on the Fold3.
+- Select a saved match and load its player names/photos into the broadcast overlay.
+- Two independent remote preview slots (CAMERA 2 and CAMERA 3) over the local Wi-Fi.
+- Camera readiness check based on recent received frames, not only a remembered connection flag.
+- Reconnect attempts for remote sources and fallback to the other remote source in REMOTE_SINGLE layout.
+- Pre-live warning when Fold3 or either remote camera is not ready; operator can inspect cameras or explicitly continue with available sources.
+- Adaptive DeX side-panel widths and fixed 16:9 program output.
+- Existing RTMP encoder and local recording features retained.
+
+### Remote camera sender compatibility
+The Android receiver expects each remote device to provide a JPEG snapshot endpoint:
+- Same local Wi-Fi network as the Fold3.
+- http://DEVICE_IP:8765/snapshot
+- HTTP response must be a fresh image/jpeg frame.
+
+The current built-in KAMERA HP INI sender is for an Android companion device. An iPhone sender app/service that exposes the same /snapshot endpoint is still required; iPhone pairing and live testing have not yet been completed. The two receiver slots are implemented, but do not treat iPhone camera support as verified until tested with the actual iPhone sender.
+
+### Not yet verified / remaining
+- Build and runtime verification of this development revision.
+- Compatible iPhone sender application and two-iPhone end-to-end test.
+- QR-based pairing.
+- Camera battery telemetry and detailed Wi-Fi signal/bitrate metrics (the app can currently detect fresh/stale video frames).
+- Full automated scene switching for every camera failure case.
+- Physical Samsung DeX and YouTube private-stream test.
 
 ## Build APK
-Open the **Actions** tab. The workflow builds a debug APK on every push to `main`. When it completes, download the artifact named `DS-LIVE-STUDIO-debug` from the workflow run.
+Open the Actions tab and select the latest successful Build DS LIVE STUDIO APK workflow run. Download artifact DS-LIVE-STUDIO-debug.
 
-## Device target
-Designed for Android 8.0+ and adaptive phone/foldable layouts. Test on Samsung Galaxy A52s 5G and Galaxy Z Fold3.
-
-## Not implemented yet
-RTMP live streaming, Android screen capture, USB UVC HDMI capture, scene switching, overlays, and audio mixer are future milestones. FHD recording/streaming depends on device encoder, temperature, and available resources.
+## Target
+Android 8.0+; primary control device: Samsung Galaxy Z Fold3 with Samsung DeX. No paid VPS is required for the direct YouTube RTMP workflow.
