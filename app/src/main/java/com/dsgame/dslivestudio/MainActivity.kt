@@ -217,6 +217,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     @Volatile private var latestJpeg: ByteArray? = null
     @Volatile private var remoteActive = false
     @Volatile private var remoteActive3 = false
+    @Volatile private var lastRemoteFrame2 = 0L
+    @Volatile private var lastRemoteFrame3 = 0L
     private var remoteThread: Thread? = null
     private var remoteThread3: Thread? = null
     private val playerMatchLibrary by lazy { PlayerMatchLibrary(this) }
@@ -834,8 +836,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     previewView.layoutParams = FrameLayout.LayoutParams(halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START)
                     remotePreview.layoutParams = FrameLayout.LayoutParams(halfWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
                     previewView.visibility = View.VISIBLE
-                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
-                    remotePreview3.visibility = if (remoteActive3) View.VISIBLE else View.GONE
+                    remotePreview.visibility = if (isRemoteCameraReady(2)) View.VISIBLE else View.GONE
+                    remotePreview3.visibility = if (isRemoteCameraReady(3)) View.VISIBLE else View.GONE
                     if (remoteActive3) {
                         val w = (frameWidth * 0.25f).toInt().coerceAtLeast(dp(72))
                         remotePreview3.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
@@ -848,7 +850,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     remotePreview3.visibility = View.GONE
                 }
                 "REMOTE_SINGLE" -> {
-                    val chosen = if (remoteActive) remotePreview else remotePreview3
+                    val chosen = if (isRemoteCameraReady(2)) remotePreview else remotePreview3
                     chosen.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     chosen.scaleType = ImageView.ScaleType.CENTER_CROP
                     chosen.visibility = if (remoteActive || remoteActive3) View.VISIBLE else View.GONE
@@ -862,8 +864,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     previewView.visibility = View.VISIBLE
                     applyRemotePreviewLayout()
-                    remotePreview.visibility = if (remoteActive) View.VISIBLE else View.GONE
-                    remotePreview3.visibility = if (remoteActive3) View.VISIBLE else View.GONE
+                    remotePreview.visibility = if (isRemoteCameraReady(2)) View.VISIBLE else View.GONE
+                    remotePreview3.visibility = if (isRemoteCameraReady(3)) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -1170,8 +1172,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val localReady = cameraProvider != null
         val message = buildString {
             append("CAMERA 1 / FOLD 3: ").append(if (localReady) "READY" else "BELUM SIAP").append("\n")
-            append("CAMERA 2 / iPHONE 1: ").append(if (remoteActive) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n")
-            append("CAMERA 3 / iPHONE 2: ").append(if (remoteActive3) "VIDEO MASUK" else "BELUM TERHUBUNG").append("\n\n")
+            append("CAMERA 2 / iPHONE 1: ").append(if (isRemoteCameraReady(2)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n")
+            append("CAMERA 3 / iPHONE 2: ").append(if (isRemoteCameraReady(3)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n\n")
             append("Pastikan gambar bergerak dan framing benar pada kedua preview iPhone. Jika kamera belum siap, sambungkan sebelum LIVE.")
         }
         AlertDialog.Builder(this).setTitle("CAMERA READINESS CHECK")
@@ -1508,6 +1510,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         if (stillActive) {
                             val old = target.drawable
                             target.setImageBitmap(bitmap)
+                            if (number == 2) lastRemoteFrame2 = SystemClock.elapsedRealtime() else lastRemoteFrame3 = SystemClock.elapsedRealtime()
                             if (old is android.graphics.drawable.BitmapDrawable) {
                                 val oldBitmap = old.bitmap
                                 if (oldBitmap !== bitmap && !oldBitmap.isRecycled) oldBitmap.recycle()
@@ -1519,6 +1522,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     runOnUiThread {
                         if (if (number == 2) remoteActive else remoteActive3) {
                             status.text = "CAMERA $number kehilangan sinyal • mencoba sambung ulang..."
+                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 2 && isRemoteCameraReady(3)) setCameraLayout("REMOTE_SINGLE")
+                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 3 && isRemoteCameraReady(2)) setCameraLayout("REMOTE_SINGLE")
                         }
                     }
                     try { Thread.sleep(600) } catch (_: InterruptedException) { break }
@@ -1528,6 +1533,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }.apply { name = "DS-Remote-Camera-$number"; isDaemon = true }
         if (number == 2) remoteThread = worker else remoteThread3 = worker
         worker.start()
+    }
+
+    private fun isRemoteCameraReady(number: Int): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return when (number) {
+            2 -> remoteActive && lastRemoteFrame2 > 0L && now - lastRemoteFrame2 < 3000L
+            3 -> remoteActive3 && lastRemoteFrame3 > 0L && now - lastRemoteFrame3 < 3000L
+            else -> false
+        }
     }
 
     private fun stopRemoteCamera(number: Int? = null) {
@@ -2046,7 +2060,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             stopLiveStream()
             return
         }
-        val allCamerasReady = cameraProvider != null && remoteActive && remoteActive3
+        val allCamerasReady = cameraProvider != null && isRemoteCameraReady(2) && isRemoteCameraReady(3)
         if (!allCamerasReady && !preflightOverride) {
             val missing = buildList {
                 if (cameraProvider == null) add("Fold 3")
