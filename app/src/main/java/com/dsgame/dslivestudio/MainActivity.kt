@@ -228,6 +228,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) addVideoSource(uri)
     }
+    private var breakVideoUri: Uri? = null
+    private val breakVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            breakVideoUri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                .putString("break_video_uri", uri.toString()).apply()
+            status.text = "Video iklan tersimpan. Tekan ISTIRAHAT untuk memutarnya."
+            Toast.makeText(this, "Video iklan berhasil dipilih", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -294,6 +305,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setMargins(dp(8), dp(8), dp(8), dp(8))
         })
         enableRemotePreviewDragging()
+        breakVideoUri = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            .getString("break_video_uri", null)?.let { Uri.parse(it) }
         sceneGraphics = SceneGraphicsView(this).apply {
             visibility = View.GONE
             isClickable = false
@@ -331,6 +344,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             sceneRow.addView(makeButton(scene) { applyScene(scene) },
                 LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         }
+        sceneRow.addView(makeButton("VIDEO IKLAN") { breakVideoPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT INFO") { editSceneDetails() },
             LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT TEKS") { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
@@ -808,9 +823,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun applyScene(scene: String) {
         showSceneTransition {
-            sceneGraphics.scene = scene
-            sceneGraphics.visibility = View.VISIBLE
-            sceneOverlay.visibility = View.GONE
+            if (scene == "ISTIRAHAT" && breakVideoUri != null) {
+                sceneGraphics.visibility = View.GONE
+                sceneOverlay.visibility = View.GONE
+                addVideoSource(breakVideoUri!!)
+                status.text = "VIDEO IKLAN ISTIRAHAT AKTIF"
+            } else {
+                if (scene != "ISTIRAHAT" && videoTexture != null) stopVideoSource()
+                sceneGraphics.scene = scene
+                sceneGraphics.visibility = View.VISIBLE
+                sceneOverlay.visibility = View.GONE
+            }
             sceneOverlay.text = when (scene) {
                 "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
                 "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
@@ -818,7 +841,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
                 else -> scene
             }
-            status.text = "Scene grafis aktif: $scene"
+            if (scene != "ISTIRAHAT" || breakVideoUri == null) status.text = "Scene grafis aktif: $scene"
         }
     }
 
