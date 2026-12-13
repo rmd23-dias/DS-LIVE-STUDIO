@@ -235,6 +235,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val playerBImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, false) }
     private var breakVideoUri: Uri? = null
     private var openingVideoUri: Uri? = null
+    private val adPlaylist = mutableListOf<Uri>()
+    private var adPlaylistIndex = 0
+    private var adPlaylistActive = false
+    private val adPlaylistPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                if (!adPlaylist.contains(uri)) adPlaylist.add(uri)
+            }
+            persistAdPlaylist()
+            status.text = "${uris.size} video iklan ditambahkan. Total: ${adPlaylist.size} video."
+            Toast.makeText(this, "${uris.size} video iklan ditambahkan", Toast.LENGTH_SHORT).show()
+        }
+    }
     private val openingVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -323,6 +337,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         enableRemotePreviewDragging()
         val studioPrefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
         breakVideoUri = studioPrefs.getString("break_video_uri", null)?.let { Uri.parse(it) }
+        try {
+            val savedAds = JSONArray(studioPrefs.getString("ad_playlist", "[]") ?: "[]")
+            for (i in 0 until savedAds.length()) {
+                val uri = Uri.parse(savedAds.getString(i))
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                adPlaylist.add(uri)
+            }
+        } catch (_: Exception) { }
+        if (adPlaylist.isEmpty() && breakVideoUri != null) adPlaylist.add(breakVideoUri!!)
         openingVideoUri = studioPrefs.getString("opening_video_uri", null)?.let { Uri.parse(it) }
         playerAUri = studioPrefs.getString("player_a_photo", null)?.let { Uri.parse(it) }
         playerBUri = studioPrefs.getString("player_b_photo", null)?.let { Uri.parse(it) }
@@ -373,8 +396,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("VIDEO OPENING") { openingVideoPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(124), dp(38)).apply { marginEnd = dp(6) })
-        sceneRow.addView(makeButton("VIDEO IKLAN") { breakVideoPicker.launch(arrayOf("video/*")) },
-            LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("TAMBAH IKLAN") { adPlaylistPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("DAFTAR IKLAN") { showAdPlaylistDialog() },
+            LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT INFO") { editSceneDetails() },
             LinearLayout.LayoutParams(dp(104), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("EDIT TEKS") { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
@@ -880,11 +905,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
             }
             when {
-                scene == "ISTIRAHAT" && breakVideoUri != null -> {
+                scene == "ISTIRAHAT" && adPlaylist.isNotEmpty() -> {
                     sceneGraphics.visibility = View.GONE
                     sceneOverlay.visibility = View.GONE
-                    addVideoSource(breakVideoUri!!)
-                    status.text = "VIDEO IKLAN ISTIRAHAT AKTIF"
+                    adPlaylistActive = true
+                    adPlaylistIndex = 0
+                    playAdPlaylistItem()
+                    status.text = "PLAYLIST IKLAN AKTIF • ${adPlaylist.size} VIDEO"
                 }
                 scene == "MULAI" && openingVideoUri != null -> {
                     sceneGraphics.visibility = View.GONE
@@ -893,6 +920,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     status.text = "OPENING DS GAME AKTIF"
                 }
                 else -> {
+                    adPlaylistActive = false
                     if (videoTexture != null) stopVideoSource()
                     sceneGraphics.scene = selected
                     sceneGraphics.visibility = View.VISIBLE
@@ -906,7 +934,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
                 else -> scene
             }
-            if ((scene != "ISTIRAHAT" || breakVideoUri == null) &&
+            if ((scene != "ISTIRAHAT" || adPlaylist.isEmpty()) &&
                 (scene != "MULAI" || openingVideoUri == null)) status.text = "Scene aktif: $scene"
         }
     }
@@ -1486,6 +1514,71 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
                 dialog.show()
             }
+    }
+
+    private fun persistAdPlaylist() {
+        val json = JSONArray()
+        adPlaylist.forEach { json.put(it.toString()) }
+        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+            .putString("ad_playlist", json.toString())
+            .putString("break_video_uri", adPlaylist.firstOrNull()?.toString())
+            .apply()
+        breakVideoUri = adPlaylist.firstOrNull()
+    }
+
+    private fun playAdPlaylistItem() {
+        if (!adPlaylistActive || adPlaylist.isEmpty()) return
+        if (adPlaylistIndex >= adPlaylist.size) adPlaylistIndex = 0
+        val uri = adPlaylist[adPlaylistIndex]
+        status.text = "IKLAN ${adPlaylistIndex + 1}/${adPlaylist.size}"
+        addVideoSource(uri, loop = false) {
+            if (adPlaylistActive && adPlaylist.isNotEmpty()) {
+                adPlaylistIndex = (adPlaylistIndex + 1) % adPlaylist.size
+                playAdPlaylistItem()
+            }
+        }
+    }
+
+    private fun showAdPlaylistDialog() {
+        val labels = adPlaylist.mapIndexed { index, uri ->
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Video iklan ${index + 1}"
+            "${index + 1}. $name"
+        }.toTypedArray()
+        if (adPlaylist.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Daftar video iklan")
+                .setMessage("Belum ada video iklan. Tekan TAMBAH IKLAN untuk memilih beberapa video sekaligus.")
+                .setPositiveButton("TAMBAH IKLAN") { _, _ -> adPlaylistPicker.launch(arrayOf("video/*")) }
+                .setNegativeButton("TUTUP", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("DAFTAR IKLAN • ${adPlaylist.size} VIDEO")
+            .setItems(labels) { _, which ->
+                AlertDialog.Builder(this).setTitle("Video iklan ${which + 1}")
+                    .setItems(arrayOf("Hapus video ini", "Pindahkan ke urutan pertama", "Batal")) { _, action ->
+                        when (action) {
+                            0 -> {
+                                adPlaylist.removeAt(which)
+                                persistAdPlaylist()
+                                showAdPlaylistDialog()
+                            }
+                            1 -> {
+                                val selected = adPlaylist.removeAt(which)
+                                adPlaylist.add(0, selected)
+                                persistAdPlaylist()
+                                showAdPlaylistDialog()
+                            }
+                        }
+                    }.show()
+            }
+            .setPositiveButton("TAMBAH VIDEO") { _, _ -> adPlaylistPicker.launch(arrayOf("video/*")) }
+            .setNeutralButton("KOSONGKAN") { _, _ ->
+                adPlaylistActive = false
+                stopVideoSource()
+                adPlaylist.clear()
+                persistAdPlaylist()
+                status.text = "Daftar iklan dikosongkan."
+            }
+            .setNegativeButton("TUTUP", null).show()
     }
 
     private fun addVideoSource(uri: Uri, loop: Boolean = true, onComplete: (() -> Unit)? = null) {
