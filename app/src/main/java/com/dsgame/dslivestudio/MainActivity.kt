@@ -823,6 +823,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun applyScene(scene: String) {
         showSceneTransition {
+            val selected = if (scene == "VS PLAYER") "VS" else scene
+            when (selected) {
+                "HOST" -> setCameraLayout("PIP")
+                "ARENA" -> {
+                    if (remoteActive) setCameraLayout("REMOTE_SINGLE")
+                    else status.text = "Camera arena belum terhubung. Sambungkan CAMERA 2."
+                }
+                "VS" -> {
+                    setCameraLayout("SINGLE")
+                    sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                    sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                }
+            }
             if (scene == "ISTIRAHAT" && breakVideoUri != null) {
                 sceneGraphics.visibility = View.GONE
                 sceneOverlay.visibility = View.GONE
@@ -830,19 +843,62 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 status.text = "VIDEO IKLAN ISTIRAHAT AKTIF"
             } else {
                 if (scene != "ISTIRAHAT" && videoTexture != null) stopVideoSource()
-                sceneGraphics.scene = scene
+                sceneGraphics.scene = selected
                 sceneGraphics.visibility = View.VISIBLE
                 sceneOverlay.visibility = View.GONE
             }
-            sceneOverlay.text = when (scene) {
+            sceneOverlay.text = when (selected) {
                 "MULAI" -> "DS LIVE STUDIO  •  SEGERA DIMULAI"
                 "MATCH" -> "DS GAME  •  MATCH BERLANGSUNG"
                 "ISTIRAHAT" -> "DS GAME  •  ISTIRAHAT"
                 "HASIL" -> "DS GAME  •  HASIL PERTANDINGAN"
                 else -> scene
             }
-            if (scene != "ISTIRAHAT" || breakVideoUri == null) status.text = "Scene grafis aktif: $scene"
+            if (scene != "ISTIRAHAT" || breakVideoUri == null) status.text = "Scene aktif: $scene"
         }
+    }
+
+
+    private fun savePlayerPhoto(uri: Uri?, playerA: Boolean) {
+        if (uri == null) return
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        if (playerA) playerAUri = uri else playerBUri = uri
+        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+            .putString(if (playerA) "player_a_photo" else "player_b_photo", uri.toString()).apply()
+        status.text = if (playerA) "Foto Player 1 tersimpan." else "Foto Player 2 tersimpan."
+    }
+
+    private fun loadPlayerBitmap(uri: Uri?): Bitmap? {
+        if (uri == null) return null
+        return try { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+    }
+
+    private fun showPlayerInput() {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val nameA = EditText(this).apply { hint = "Nama Player 1"; setSingleLine(true); setText(sceneGraphics.teamA) }
+        val nameB = EditText(this).apply { hint = "Nama Player 2"; setSingleLine(true); setText(sceneGraphics.teamB) }
+        val event = EditText(this).apply { hint = "Nama turnamen / pertandingan"; setSingleLine(true); setText(sceneGraphics.headline) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(nameA); addView(nameB); addView(event)
+            addView(makeButton("PILIH FOTO PLAYER 1") { playerAImagePicker.launch(arrayOf("image/*")) })
+            addView(makeButton("PILIH FOTO PLAYER 2") { playerBImagePicker.launch(arrayOf("image/*")) })
+        }
+        AlertDialog.Builder(this).setTitle("DATA PEMAIN")
+            .setMessage("Masukkan nama dan foto. Data akan muncul pada scene VS, MATCH, dan HASIL.")
+            .setView(box).setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                sceneGraphics.teamA = nameA.text.toString().trim().ifBlank { "PLAYER 1" }
+                sceneGraphics.teamB = nameB.text.toString().trim().ifBlank { "PLAYER 2" }
+                sceneGraphics.headline = event.text.toString().trim().ifBlank { "DS GAME" }
+                prefs.edit().putString("scene_team_a", sceneGraphics.teamA)
+                    .putString("scene_team_b", sceneGraphics.teamB)
+                    .putString("scene_headline", sceneGraphics.headline).apply()
+                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                status.text = "Data pemain dan turnamen tersimpan."
+            }.show()
     }
 
     private fun editSceneDetails() {
