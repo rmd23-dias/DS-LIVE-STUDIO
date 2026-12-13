@@ -2,6 +2,7 @@ package com.dsgame.dslivestudio
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
@@ -23,6 +24,10 @@ class SceneGraphicsView(context: Context) : View(context) {
         set(value) { field = value.coerceIn(0, 99); invalidate() }
     var scoreB: Int = 0
         set(value) { field = value.coerceIn(0, 99); invalidate() }
+    var playerAImage: Bitmap? = null
+        set(value) { field = value; invalidate() }
+    var playerBImage: Bitmap? = null
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD) }
     private val white = Color.WHITE
@@ -53,6 +58,26 @@ class SceneGraphicsView(context: Context) : View(context) {
         val save = canvas.save()
         canvas.scale(sx, sy)
         when (scene) {
+            "HOST" -> {
+                panel(canvas, RectF(35f, 565f, 610f, 685f), 0xE6001028.toInt(), 18f)
+                text(canvas, "DS GAME • LIVE HOST", 65f, 615f, 30f, cyan)
+                text(canvas, headline.uppercase().take(34), 65f, 655f, 25f, white)
+            }
+            "ARENA" -> {
+                panel(canvas, RectF(35f, 625f, 560f, 690f), 0xE6001028.toInt(), 14f)
+                text(canvas, "DS GAME • ARENA MATCH", 65f, 666f, 27f, cyan)
+            }
+            "VS" -> {
+                panel(canvas, RectF(100f, 120f, 1180f, 600f), 0xE9001028.toInt(), 28f)
+                panel(canvas, RectF(130f, 150f, 565f, 555f), 0xCC063B83.toInt(), 20f)
+                panel(canvas, RectF(715f, 150f, 1150f, 555f), 0xCC8A1728.toInt(), 20f)
+                playerAImage?.let { canvas.drawBitmap(it, null, RectF(210f, 180f, 485f, 420f), paint) }
+                playerBImage?.let { canvas.drawBitmap(it, null, RectF(795f, 180f, 1070f, 420f), paint) }
+                text(canvas, teamA.uppercase().take(20), 347f, 480f, 32f, white, Paint.Align.CENTER)
+                text(canvas, "VS", 640f, 365f, 78f, 0xFFFFD45A.toInt(), Paint.Align.CENTER)
+                text(canvas, teamB.uppercase().take(20), 932f, 480f, 32f, white, Paint.Align.CENTER)
+                text(canvas, headline.uppercase().take(35), 640f, 535f, 22f, cyan, Paint.Align.CENTER)
+            }
             "MULAI" -> {
                 panel(canvas, RectF(250f, 48f, 1030f, 168f), 0xD9001028.toInt(), 20f)
                 panel(canvas, RectF(278f, 65f, 1002f, 74f), blue, 5f)
