@@ -194,7 +194,7 @@ struct CameraSenderView: View {
             CameraPreview(session: model.previewSession)
                 .frame(maxWidth: .infinity).frame(height: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
-            Text("Kamera aktif: \\(model.cameraName)").font(.caption).foregroundStyle(.secondary)
+            Text("Kamera aktif: \(model.cameraName)").font(.caption).foregroundStyle(.secondary)
             Text(model.status).font(.headline).multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 8) {
                 Label("Alamat kamera", systemImage: "wifi")
