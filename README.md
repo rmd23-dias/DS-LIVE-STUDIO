@@ -24,6 +24,12 @@ Android live-production studio by **DS GAME – RMD**.
 - It provides a live camera preview, front/back camera switching, and a visible LAN address.
 - Build instructions are in `ios/DSCameraSender/README.md` (Xcode 15+ and XcodeGen required).
 
+### Use a phone as CAMERA 2 or CAMERA 3
+- Android: install the DS LIVE STUDIO APK on the spare Android phone, open it, tap KAMERA HP INI, allow camera access, and copy the displayed LAN IP.
+- iPhone: build and run DS CAMERA from ios/DSCameraSender, tap MULAI KAMERA, allow Camera and Local Network access, and copy the displayed LAN IP.
+- In the Fold3 studio, connect CAMERA 2 or CAMERA 3 and enter that phone's IP. Port 8765 is filled in by the studio.
+- To change brands later, stop the old sender, start the new phone's sender, and replace the IP in the same camera slot.
+
 ### Remote camera sender compatibility
 The Android receiver expects each remote device to provide a JPEG snapshot endpoint:
 - Same local Wi-Fi network as the Fold3.
