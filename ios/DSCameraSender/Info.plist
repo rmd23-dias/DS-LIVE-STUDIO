@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>DS CAMERA</string>
+    <key>NSCameraUsageDescription</key>
+    <string>DS CAMERA uses the iPhone camera to send a live preview to DS LIVE STUDIO on your local Wi-Fi.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>DS CAMERA sends camera frames to your DS LIVE STUDIO device over your local Wi-Fi network.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_http._tcp</string>
+    </array>
+    <key>UIUserInterfaceStyle</key>
+    <string>Dark</string>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+</dict>
+</plist>
