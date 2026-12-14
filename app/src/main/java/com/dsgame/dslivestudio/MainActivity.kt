@@ -871,7 +871,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
         }
         status.text = when (mode) {
-            "SPLIT" -> "Multi-camera • Fold3 + iPhone 1/2 sesuai koneksi."
+            "SPLIT" -> "Multi-camera • Fold3 + kamera tambahan sesuai koneksi."
             "SINGLE" -> "Layout satu kamera."
             "REMOTE_SINGLE" -> if (isRemoteCameraReady(2) || isRemoteCameraReady(3)) "Kamera remote utama • Fold3 sebagai PIP." else "Kamera remote belum terhubung."
             else -> "HOST utama • kamera remote tampil sebagai PIP bila terhubung."
@@ -1183,9 +1183,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val localReady = cameraProvider != null
         val message = buildString {
             append("CAMERA 1 / FOLD 3: ").append(if (localReady) "READY" else "BELUM SIAP").append("\n")
-            append("CAMERA 2 / iPHONE 1: ").append(if (isRemoteCameraReady(2)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n")
-            append("CAMERA 3 / iPHONE 2: ").append(if (isRemoteCameraReady(3)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n\n")
-            append("Pastikan gambar bergerak dan framing benar pada kedua preview iPhone. Jika kamera belum siap, sambungkan sebelum LIVE.")
+            append("CAMERA 2 / SUMBER REMOTE 1: ").append(if (isRemoteCameraReady(2)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n")
+            append("CAMERA 3 / SUMBER REMOTE 2: ").append(if (isRemoteCameraReady(3)) "READY • VIDEO MASUK" else "BELUM SIAP / SINYAL HILANG").append("\n\n")
+            append("Pastikan gambar bergerak dan framing benar pada preview setiap kamera tambahan (Android atau iPhone). Jika belum siap, sambungkan sebelum LIVE.")
         }
         AlertDialog.Builder(this).setTitle("CAMERA READINESS CHECK")
             .setMessage(message)
@@ -2080,8 +2080,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (!allCamerasReady && !preflightOverride) {
             val missing = buildList {
                 if (cameraProvider == null) add("Fold 3")
-                if (!isRemoteCameraReady(2)) add("iPhone 1 / Camera 2")
-                if (!isRemoteCameraReady(3)) add("iPhone 2 / Camera 3")
+                if (!isRemoteCameraReady(2)) add("Sumber Remote 1 / Camera 2")
+                if (!isRemoteCameraReady(3)) add("Sumber Remote 2 / Camera 3")
             }
             AlertDialog.Builder(this).setTitle("PEMERIKSAAN SEBELUM LIVE")
                 .setMessage("Kamera belum semuanya siap: ${missing.joinToString(", ")}. Periksa preview terlebih dahulu. Kamu tetap bisa melanjutkan dengan kamera yang tersedia jika memang diperlukan.")
