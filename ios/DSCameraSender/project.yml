@@ -13,9 +13,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+    info:
+      path: Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dsgame.dscamerasender
         PRODUCT_NAME: DS Camera Sender
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
-        GENERATE_INFOPLIST_FILE: YES
