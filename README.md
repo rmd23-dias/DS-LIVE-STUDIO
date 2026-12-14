@@ -17,6 +17,13 @@ Android live-production studio by **DS GAME – RMD**.
 - Adaptive DeX side-panel widths and fixed 16:9 program output.
 - Existing RTMP encoder and local recording features retained.
 
+### iPhone companion sender added
+- Native SwiftUI iPhone sender source is now in `ios/DSCameraSender`.
+- It uses AVFoundation for camera capture and Network.framework for a local TCP HTTP server.
+- It exposes `GET /health` and `GET /snapshot` on port 8765, matching the existing studio receiver protocol.
+- It provides front/back camera switching and a visible LAN address.
+- Build instructions are in `ios/DSCameraSender/README.md` (Xcode 15+ and XcodeGen required).
+
 ### Remote camera sender compatibility
 The Android receiver expects each remote device to provide a JPEG snapshot endpoint:
 - Same local Wi-Fi network as the Fold3.
