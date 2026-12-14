@@ -14,6 +14,7 @@ final class CameraSenderModel: NSObject, ObservableObject {
     @Published var frameCount = 0
 
     private let captureSession = AVCaptureSession()
+    var previewSession: AVCaptureSession { captureSession }
     private let sessionQueue = DispatchQueue(label: "com.dsgame.camera.session")
     private let frameQueue = DispatchQueue(label: "com.dsgame.camera.frames")
     private let ciContext = CIContext()
@@ -190,8 +191,10 @@ struct CameraSenderView: View {
             Text("DS GAME").font(.system(size: 16, weight: .black, design: .rounded)).foregroundStyle(.cyan)
             Text("DS CAMERA").font(.system(size: 32, weight: .heavy, design: .rounded))
             Text("KAMERA PENDAMPING").font(.caption).foregroundStyle(.secondary)
-            Image(systemName: "video.fill").font(.system(size: 70)).foregroundStyle(model.isRunning ? .green : .gray)
-                .frame(maxWidth: .infinity).frame(height: 180).background(Color.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 20))
+            CameraPreview(session: model.previewSession)
+                .frame(maxWidth: .infinity).frame(height: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+            Text("Kamera aktif: \\(model.cameraName)").font(.caption).foregroundStyle(.secondary)
             Text(model.status).font(.headline).multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 8) {
                 Label("Alamat kamera", systemImage: "wifi")
@@ -211,4 +214,26 @@ struct CameraSenderView: View {
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.padding().background(Color.black).preferredColorScheme(.dark)
     }
+}
+
+private struct CameraPreview: UIViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeUIView(context: Context) -> PreviewContainer {
+        let view = PreviewContainer()
+        view.previewLayer.session = session
+        view.previewLayer.videoGravity = .resizeAspectFill
+        return view
+    }
+
+    func updateUIView(_ uiView: PreviewContainer, context: Context) {
+        if uiView.previewLayer.session !== session {
+            uiView.previewLayer.session = session
+        }
+    }
+}
+
+private final class PreviewContainer: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
 }
