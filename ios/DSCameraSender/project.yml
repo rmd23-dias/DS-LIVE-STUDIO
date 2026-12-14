@@ -1,0 +1,28 @@
+name: DSCameraSender
+options:
+  bundleIdPrefix: com.dsgame
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: 5.9
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  DSCameraSender:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dsgame.dscamerasender
+        PRODUCT_NAME: DS Camera Sender
+        INFOPLIST_KEY_CFBundleDisplayName: DS CAMERA
+        INFOPLIST_KEY_NSCameraUsageDescription: DS CAMERA needs camera access to send a live preview to DS LIVE STUDIO on your local Wi-Fi.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: DS CAMERA sends camera frames to your DS LIVE STUDIO device over your local Wi-Fi network.
+        INFOPLIST_KEY_NSBonjourServices:
+          - _http._tcp
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        GENERATE_INFOPLIST_FILE: YES
