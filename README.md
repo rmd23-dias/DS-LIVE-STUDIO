@@ -2,7 +2,7 @@
 
 Android live-production studio by **DS GAME – RMD**.
 
-## Current development build: 0.7.0
+## Current Android development build: 0.7.1
 
 ### Implemented in source
 - CameraX local camera preview with front/back switching.
