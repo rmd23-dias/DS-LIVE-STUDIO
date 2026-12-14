@@ -6,8 +6,7 @@ import CoreImage.CIFilterBuiltins
 import UIKit
 import Darwin
 
-@MainActor
-final class CameraSenderModel: ObservableObject {
+final class CameraSenderModel: NSObject, ObservableObject {
     @Published var status = "Kamera belum dimulai"
     @Published var address = "Menyiapkan jaringan…"
     @Published var isRunning = false
@@ -168,7 +167,7 @@ final class CameraSenderModel: ObservableObject {
 }
 
 extension CameraSenderModel: AVCaptureVideoDataOutputSampleBufferDelegate {
-    nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         guard timestamp - lastFrameTime >= CMTime(seconds: 0.1, preferredTimescale: 600),
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -179,7 +178,7 @@ extension CameraSenderModel: AVCaptureVideoDataOutputSampleBufferDelegate {
         frameLock.lock()
         latestJPEG = data
         frameLock.unlock()
-        Task { @MainActor in frameCount += 1 }
+        Task { @MainActor in self.frameCount += 1 }
     }
 }
 
