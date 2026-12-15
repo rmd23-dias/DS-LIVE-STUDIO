@@ -87,12 +87,12 @@ class SceneGraphicsView(context: Context) : View(context) {
                 text(canvas, "DS GAME  •  LIVE BROADCAST", 640f, 671f, 22f, white, Paint.Align.CENTER)
             }
             "MATCH" -> {
-                panel(canvas, RectF(250f, 28f, 1030f, 145f), 0xE6001028.toInt(), 18f)
-                panel(canvas, RectF(270f, 43f, 365f, 83f), red, 9f)
-                text(canvas, "● LIVE", 317f, 70f, 22f, white, Paint.Align.CENTER)
-                text(canvas, teamA.uppercase().take(18), 400f, 76f, 27f, white)
-                text(canvas, "$scoreA  -  $scoreB", 640f, 113f, 42f, cyan, Paint.Align.CENTER)
-                text(canvas, teamB.uppercase().take(18), 880f, 76f, 27f, white, Paint.Align.RIGHT)
+                panel(canvas, RectF(250f, 8f, 1030f, 112f), 0xE6001028.toInt(), 18f)
+                panel(canvas, RectF(270f, 20f, 365f, 58f), red, 9f)
+                text(canvas, "● LIVE", 317f, 46f, 21f, white, Paint.Align.CENTER)
+                text(canvas, teamA.uppercase().take(18), 400f, 48f, 25f, white)
+                text(canvas, "$scoreA  -  $scoreB", 640f, 94f, 40f, cyan, Paint.Align.CENTER)
+                text(canvas, teamB.uppercase().take(18), 880f, 48f, 25f, white, Paint.Align.RIGHT)
                 panel(canvas, RectF(350f, 635f, 930f, 690f), 0xD9001028.toInt(), 12f)
                 text(canvas, "MATCH BERLANGSUNG  •  DS GAME", 640f, 670f, 23f, white, Paint.Align.CENTER)
             }
