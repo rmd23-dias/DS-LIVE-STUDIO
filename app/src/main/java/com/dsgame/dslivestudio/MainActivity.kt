@@ -35,6 +35,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.TranslateAnimation
+import android.view.animation.Animation
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -387,8 +388,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { setMargins(dp(8), dp(8), dp(8), dp(12)) }
+            Gravity.TOP or Gravity.START
+        ).apply { setMargins(dp(10), dp(10), dp(8), dp(8)) }
         previewFrame.addView(sceneOverlay, overlayParams)
         enableDragging(sceneOverlay)
         overlayViews.add(sceneOverlay)
@@ -445,6 +446,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setPadding(0, dp(2), 0, dp(4))
         }
         val matchControlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        matchControlRow.addView(makeButton("INPUT MATCH BERIKUTNYA") { showPlayerInput() },
+            LinearLayout.LayoutParams(dp(190), dp(40)).apply { marginEnd = dp(4) })
+        matchControlRow.addView(makeButton("DAFTAR MATCH") { showSavedMatchPicker() },
+            LinearLayout.LayoutParams(dp(130), dp(40)).apply { marginEnd = dp(8) })
         matchControlRow.addView(makeButton("P1 −") { adjustMatchScore(true, -1) },
             LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(4) })
         matchControlRow.addView(makeButton("P1 +") { adjustMatchScore(true, 1) },
@@ -663,11 +668,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val distance = previewFrame.width + view.width
             if (distance <= 0) return@post
             val anim = TranslateAnimation(
-                0f, -distance.toFloat(), 0f, 0f
+                Animation.RELATIVE_TO_PARENT, 1f,
+                Animation.RELATIVE_TO_SELF, -1f,
+                Animation.ABSOLUTE, 0f,
+                Animation.ABSOLUTE, 0f
             ).apply {
-                duration = 9000
-                repeatCount = TranslateAnimation.INFINITE
-                repeatMode = TranslateAnimation.RESTART
+                duration = (distance * 18L).coerceIn(7000L, 18000L)
+                repeatCount = Animation.INFINITE
+                repeatMode = Animation.RESTART
+                interpolator = android.view.animation.LinearInterpolator()
+                fillAfter = false
             }
             view.startAnimation(anim)
         }
@@ -1584,15 +1594,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         future.addListener({
             try {
                 cameraProvider = future.get()
-                val preview = Preview.Builder().build().also {
+                val targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                val preview = Preview.Builder().setTargetRotation(targetRotation).build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
                 val recorder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.fromOrderedList(
                         listOf(Quality.FHD, Quality.HD, Quality.SD)
                     )).build()
-                videoCapture = VideoCapture.withOutput(recorder)
+                videoCapture = VideoCapture.withOutput(recorder).also { it.targetRotation = targetRotation }
                 imageAnalysis = ImageAnalysis.Builder()
+                    .setTargetRotation(targetRotation)
                     .setTargetResolution(Size(640, 360))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build().also { analysis ->
@@ -1645,12 +1657,31 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun bindUseCases(preview: Preview) {
+        val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+        preview.targetRotation = rotation
+        videoCapture?.targetRotation = rotation
+        imageAnalysis?.targetRotation = rotation
         val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
         try {
             cameraProvider?.unbindAll()
             cameraProvider?.bindToLifecycle(this, selector, preview, videoCapture, imageAnalysis)
         } catch (e: Exception) {
             status.text = "Tidak dapat mengaktifkan kamera ini."
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::previewView.isInitialized) {
+            val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+            previewView.post {
+                videoCapture?.targetRotation = rotation
+                imageAnalysis?.targetRotation = rotation
+                val preview = Preview.Builder().setTargetRotation(rotation).build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+                bindUseCases(preview)
+            }
         }
     }
 
@@ -1661,7 +1692,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK)
             CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
-        val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+        val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+        val preview = Preview.Builder().setTargetRotation(rotation).build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
         bindUseCases(preview)
         status.text = if (lensFacing == CameraSelector.LENS_FACING_BACK) "Kamera belakang aktif" else "Kamera depan aktif"
     }
