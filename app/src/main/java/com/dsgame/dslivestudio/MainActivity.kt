@@ -2852,6 +2852,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun switchToLocalMicrophone() {
         try {
+            val wasInternalAudio = audioMixEnabled
             val mic = MicrophoneSource()
             if (microphoneMuted) mic.mute()
             if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
@@ -2859,6 +2860,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMixAudioSource = null
             lanAudioSource = null
             audioMixEnabled = false
+            if (wasInternalAudio && !screenCaptureEnabled) {
+                stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                ScreenCaptureFrames.clear()
+            }
             updateAudioMixButton()
         } catch (e: Exception) {
             status.text = "Gagal mengaktifkan mikrofon lokal: " + e.localizedMessage
@@ -2867,6 +2872,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun activateRemoteAudio() {
         try {
+            val wasInternalAudio = audioMixEnabled
             val source = LanPcmAudioSource(8766) { connected ->
                 runOnUiThread {
                     status.text = if (connected) "MIC REMOTE TERHUBUNG • audio masuk dari HP kamera"
@@ -2880,6 +2886,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMicrophoneSource = null
             liveMixAudioSource = null
             audioMixEnabled = false
+            if (wasInternalAudio && !screenCaptureEnabled) {
+                stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                ScreenCaptureFrames.clear()
+            }
             updateAudioMixButton()
             status.text = if (isLiveStreaming) "PENERIMA MIC REMOTE AKTIF • port 8766 • menunggu HP kamera"
                 else "MIC REMOTE DIPILIH • penerima akan aktif saat LIVE dimulai"
