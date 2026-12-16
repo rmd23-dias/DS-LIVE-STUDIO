@@ -48,9 +48,12 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "screen_result_code"
         const val EXTRA_RESULT_DATA = "screen_result_data"
         const val ACTION_STOP = "com.dsgame.dslivestudio.STOP_SCREEN_CAPTURE"
+        const val EXTRA_AUDIO_ONLY = "audio_only"
         private const val CHANNEL_ID = "ds_screen_capture"
         private const val NOTIFICATION_ID = 4102
         @Volatile var activeProjection: MediaProjection? = null
+            private set
+        @Volatile var activeProjectionHasVideo: Boolean = false
             private set
     }
 
@@ -61,6 +64,7 @@ class ScreenCaptureService : Service() {
     private var workerHandler: Handler? = null
     private var screenWidth = 1280
     private var screenHeight = 720
+    private var audioOnly = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -74,6 +78,7 @@ class ScreenCaptureService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        audioOnly = intent?.getBooleanExtra(EXTRA_AUDIO_ONLY, false) ?: false
         if (projection == null) {
             val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
             val resultData = if (Build.VERSION.SDK_INT >= 33) {
@@ -90,6 +95,7 @@ class ScreenCaptureService : Service() {
                 val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 projection = manager.getMediaProjection(resultCode, resultData)
                 activeProjection = projection
+                activeProjectionHasVideo = !audioOnly
                 startProjection()
             } catch (_: Exception) {
                 stopSelf()
@@ -112,6 +118,7 @@ class ScreenCaptureService : Service() {
                 stopSelf()
             }
         }, workerHandler)
+        if (audioOnly) return
         imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 3)
         imageReader?.setOnImageAvailableListener({ reader ->
             var image: Image? = null
@@ -187,7 +194,10 @@ class ScreenCaptureService : Service() {
         virtualDisplay?.release()
         imageReader?.close()
         projection?.stop()
-        if (activeProjection === projection) activeProjection = null
+        if (activeProjection === projection) {
+            activeProjection = null
+            activeProjectionHasVideo = false
+        }
         worker?.quitSafely()
         ScreenCaptureFrames.clear()
         super.onDestroy()
