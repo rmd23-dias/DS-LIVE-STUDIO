@@ -171,19 +171,26 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     }
                 }
                 if (cameraFrame != null) {
-                    val sourceRect = Rect(0, 0, cameraFrame.width, cameraFrame.height)
                     val sourceAspect = cameraFrame.width.toFloat() / cameraFrame.height.coerceAtLeast(1)
                     val targetAspect = 1280f / 720f
-                    val crop = if (sourceAspect > targetAspect) {
-                        val cropWidth = (cameraFrame.height * targetAspect).toInt().coerceAtLeast(1)
-                        val left = (cameraFrame.width - cropWidth) / 2
-                        Rect(left, 0, left + cropWidth, cameraFrame.height)
+                    if (cameraOutputOrientation == "PORTRAIT" && sourceAspect < 1f) {
+                        // Keep portrait framing intact inside the 16:9 program canvas.
+                        val drawHeight = 720
+                        val drawWidth = (drawHeight * sourceAspect).toInt().coerceAtLeast(1)
+                        val left = (1280 - drawWidth) / 2
+                        canvas.drawBitmap(cameraFrame, null, Rect(left, 0, left + drawWidth, drawHeight), null)
                     } else {
-                        val cropHeight = (cameraFrame.width / targetAspect).toInt().coerceAtLeast(1)
-                        val top = (cameraFrame.height - cropHeight) / 2
-                        Rect(0, top, cameraFrame.width, top + cropHeight)
+                        val crop = if (sourceAspect > targetAspect) {
+                            val cropWidth = (cameraFrame.height * targetAspect).toInt().coerceAtLeast(1)
+                            val left = (cameraFrame.width - cropWidth) / 2
+                            Rect(left, 0, left + cropWidth, cameraFrame.height)
+                        } else {
+                            val cropHeight = (cameraFrame.width / targetAspect).toInt().coerceAtLeast(1)
+                            val top = (cameraFrame.height - cropHeight) / 2
+                            Rect(0, top, cameraFrame.width, top + cropHeight)
+                        }
+                        canvas.drawBitmap(cameraFrame, crop, Rect(0, 0, 1280, 720), null)
                     }
-                    canvas.drawBitmap(cameraFrame, crop, Rect(0, 0, 1280, 720), null)
                     cameraFrame.recycle()
                 }
                 if (::previewFrame.isInitialized && previewFrame.width > 0 && previewFrame.height > 0) {
@@ -234,6 +241,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
     private var lensFacing = CameraSelector.LENS_FACING_BACK
+    // AUTO follows device rotation; LANDSCAPE/PORTRAIT lock the composed camera orientation.
+    private var cameraOutputOrientation = "AUTO"
     private val overlayViews = mutableListOf<View>()
     private var imageSizeDp = 112
     private var cameraLayoutMode = "PIP"
@@ -320,6 +329,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             recordingHeight = 1080
             recordingBitrate = 8_000_000
         }
+        cameraOutputOrientation = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            .getString("camera_output_orientation", "AUTO") ?: "AUTO"
         buildDashboard()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -560,6 +571,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         cameraRow.addView(makeButton("CAMERA 3") { connectRemoteCamera(3) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         cameraRow.addView(makeButton("CEK KAMERA") { showCameraReadiness() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+        controlsContainer.addView(makeButton("ORIENTASI KAMERA: " + cameraOrientationLabel()) { showCameraOrientationOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(4) })
         controlsContainer.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1638,6 +1650,35 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (::previewFrame.isInitialized) setCameraLayout(cameraLayoutMode)
     }
 
+    private fun cameraOrientationLabel(): String = when (cameraOutputOrientation) {
+        "LANDSCAPE" -> "LANDSCAPE"
+        "PORTRAIT" -> "POTRET"
+        else -> "OTOMATIS"
+    }
+
+    private fun showCameraOrientationOptions() {
+        val labels = arrayOf(
+            "Otomatis • mengikuti posisi perangkat",
+            "Landscape • kamera mendatar",
+            "Potret • kamera tegak"
+        )
+        val values = arrayOf("AUTO", "LANDSCAPE", "PORTRAIT")
+        val selected = values.indexOf(cameraOutputOrientation).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Orientasi kamera siaran")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                cameraOutputOrientation = values[which]
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("camera_output_orientation", cameraOutputOrientation)
+                    .apply()
+                if (::status.isInitialized) status.text = "Orientasi output kamera: ${cameraOrientationLabel()}. Preview siaran akan mengikuti pilihan ini."
+                dialog.dismiss()
+                Toast.makeText(this, "Orientasi kamera: ${cameraOrientationLabel()}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -1664,11 +1705,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                                     val jpeg = imageProxyToJpeg(image)
                                     val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
                                     if (decoded != null) {
-                                        val degrees = image.imageInfo.rotationDegrees
-                                        val matrix = android.graphics.Matrix().apply { postRotate(degrees.toFloat()) }
-                                        val oriented = if (degrees == 0) decoded else Bitmap.createBitmap(
+                                        val metadataDegrees = image.imageInfo.rotationDegrees
+                                        val matrix = android.graphics.Matrix().apply { postRotate(metadataDegrees.toFloat()) }
+                                        var oriented = if (metadataDegrees == 0) decoded else Bitmap.createBitmap(
                                             decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                                        ).also { if (it !== decoded) decoded.recycle() }
+                                        ).also { if (it !== decoded) decoded.recycle() } else decoded
+                                        val wantsPortrait = cameraOutputOrientation == "PORTRAIT"
+                                        val isPortrait = oriented.height > oriented.width
+                                        val mustRotate = cameraOutputOrientation != "AUTO && wantsPortrait != isPortrait
+                                        if (mustRotate) {
+                                            val correction = android.graphics.Matrix().apply { postRotate(90f) }
+                                            val corrected = Bitmap.createBitmap(oriented, 0, 0, oriented.width, oriented.height, correction, true)
+                                            if (corrected !== oriented) oriented.recycle()
+                                            oriented = corrected
+                                        }
                                         synchronized(cameraFrameLock) {
                                             val previous = latestCameraFrame
                                             latestCameraFrame = oriented
