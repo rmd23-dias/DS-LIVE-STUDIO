@@ -1,5 +1,7 @@
 package com.dsgame.dslivestudio
 
+import android.animation.ObjectAnimator
+
 import android.Manifest
 import android.hardware.display.DisplayManager
 import android.content.ContentValues
@@ -206,7 +208,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         val child = previewFrame.getChildAt(index)
                         if (child === previewView || child === screenCapturePreview || child.visibility != View.VISIBLE) continue
                         val childSave = canvas.save()
-                        canvas.translate(child.left.toFloat(), child.top.toFloat())
+                        canvas.translate(child.left.toFloat() + child.translationX, child.top.toFloat() + child.translationY)
                         child.draw(canvas)
                         canvas.restoreToCount(childSave)
                     }
@@ -766,21 +768,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun startMarquee(view: TextView) {
         view.post {
-            val distance = previewFrame.width + view.width
-            if (distance <= 0) return@post
-            val anim = TranslateAnimation(
-                Animation.RELATIVE_TO_PARENT, 1f,
-                Animation.RELATIVE_TO_SELF, -1f,
-                Animation.ABSOLUTE, 0f,
-                Animation.ABSOLUTE, 0f
-            ).apply {
+            val frameWidth = previewFrame.width
+            val textWidth = view.width
+            if (frameWidth <= 0 || textWidth <= 0) return@post
+            // Animate the actual View property so the same position is used by
+            // both the on-screen preview and the compositor's manual draw pass.
+            view.clearAnimation()
+            view.animate().cancel()
+            view.translationX = frameWidth.toFloat()
+            val distance = frameWidth + textWidth
+            ObjectAnimator.ofFloat(view, "translationX", frameWidth.toFloat(), -textWidth.toFloat()).apply {
                 duration = (distance * 18L).coerceIn(7000L, 18000L)
                 repeatCount = Animation.INFINITE
                 repeatMode = Animation.RESTART
                 interpolator = android.view.animation.LinearInterpolator()
-                fillAfter = false
+                start()
             }
-            view.startAnimation(anim)
         }
     }
 
