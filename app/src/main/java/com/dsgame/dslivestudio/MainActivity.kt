@@ -2757,13 +2757,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setTitle("INPUT AUDIO")
             .setMessage(
                 "Pilih sumber audio siaran. Mode otomatis: MULAI/persiapan memakai audio internal + mikrofon jika izin tersedia; HOST, MATCH, ARENA dan ISTIRAHAT memakai mikrofon saja. Saat ISTIRAHAT, audio internal dimatikan tetapi mikrofon host tetap aktif.\n\n" +
-                "MIC REMOTE: HP kamera dapat mengirim mikrofon lewat Wi-Fi pada port 8766, terpisah dari video JPEG port 8765. Pilih MIC HP REMOTE di sini pada HP studio, mulai LIVE, lalu tekan KIRIM MIC HP KE STUDIO pada HP kamera. Kedua HP harus satu Wi-Fi."
+                "MIC REMOTE: HP kamera dapat mengirim mikrofon lewat Wi-Fi pada port 8766, terpisah dari video JPEG port 8765. IP HP studio: ${localIpv4Address() ?: "tidak ditemukan"}. Pilih MIC HP REMOTE di sini pada HP studio, mulai LIVE, lalu tekan KIRIM MIC HP KE STUDIO pada HP kamera. Kedua HP harus satu Wi-Fi."
             )
             .setSingleChoiceItems(options, selected) { dialog, which ->
                 when (which) {
                     0 -> {
                         audioSceneAuto = true
-                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", true).apply()
+                        remoteAudioSelected = false
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                            .putBoolean("audio_scene_auto", true).putBoolean("remote_audio_selected", false).apply()
                         applySceneAudio(activeSceneName)
                         status.text = "INPUT AUDIO: otomatis per scene"
                     }
