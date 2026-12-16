@@ -2538,6 +2538,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val controls = makePanel("AUDIO & OUTPUT", if (compactDex) 175 else 220)
         val micButton = makeButton(if (microphoneMuted) "MIC: MUTE" else "MIC: ON") { toggleMicrophoneMute() }
         controls.addView(micButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
+        controls.addView(makeButton("MIXER AUDIO • LEVEL") { showAudioMixerSettings() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
         controls.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
         controls.addView(makeButton("KUALITAS 720/1080P") { showRecordingQualityOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
         controls.addView(makeButton("REKAM MP4") { toggleRecording() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
@@ -2746,6 +2747,56 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
     }
 
+    private fun showAudioMixerSettings() {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val labels = arrayOf("MIC REMOTE / HP KAMERA", "MIC LOKAL / HP STUDIO", "AUDIO INTERNAL / MUSIK")
+        val keys = arrayOf("mixer_remote_gain", "mixer_local_gain", "mixer_internal_gain")
+        val defaults = floatArrayOf(1f, 0f, 1f)
+        val gains = FloatArray(3) { i -> prefs.getFloat(keys[i], defaults[i]).coerceIn(0f, 2f) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val bars = ArrayList<SeekBar>()
+        labels.forEachIndexed { index, label ->
+            val valueText = TextView(this).apply {
+                text = "$label • ${(gains[index] * 100).toInt()}%"
+                setTextColor(Color.WHITE)
+            }
+            box.addView(valueText)
+            val bar = SeekBar(this).apply {
+                max = 200
+                progress = (gains[index] * 100).toInt()
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        gains[index] = progress / 100f
+                        valueText.text = "$label • $progress%"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            bars.add(bar)
+            box.addView(bar)
+        }
+        AlertDialog.Builder(this).setTitle("AUDIO MIXER • LEVEL TERPISAH")
+            .setMessage("Atur level masing-masing sumber. Audio internal otomatis aktif pada scene MULAI dan dimatikan pada ISTIRAHAT; mikrofon remote tetap berjalan.")
+            .setView(box).setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                prefs.edit().putFloat(keys[0], gains[0]).putFloat(keys[1], gains[1]).putFloat(keys[2], gains[2]).apply()
+                liveDslAudioMixerSource?.apply {
+                    remoteMicVolume = if (microphoneMuted) 0f else gains[0]
+                    localMicVolume = gains[1]
+                    internalVolume = if (activeSceneName == "MULAI") gains[2] else 0f
+                }
+                liveMixAudioSource?.apply {
+                    microphoneVolume = if (microphoneMuted) 0f else gains[1]
+                    internalVolume = gains[2]
+                }
+                status.text = "Level mixer audio tersimpan • Remote ${ (gains[0] * 100).toInt()}% • Lokal ${(gains[1] * 100).toInt()}% • Internal ${(gains[2] * 100).toInt()}%"
+            }.show()
+    }
+
     private fun showAudioInputSettings() {
         val options = arrayOf(
             "OTOMATIS PER SCENE",
@@ -2880,10 +2931,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try {
             val wasInternalAudio = audioMixEnabled
             val projection = ScreenCaptureService.activeProjection
-            val source = DSLiveAudioMixerSource(projection).apply {
-                localMicVolume = 0f
-                internalVolume = if (activeSceneName == "MULAI") 1.0f else 0.0f
-                remoteMicVolume = if (microphoneMuted) 0f else 1.0f
+            val source = DSLiveAudioMixerSource(projection, 8766) { connected ->
+                runOnUiThread {
+                    if (connected) status.text = "MIC REMOTE TERHUBUNG • mixer audio aktif"
+                    else if (remoteAudioSelected && isLiveStreaming) status.text = "MIC REMOTE MENUNGGU • mencoba sambung ulang dari HP kamera"
+                }
+            }.apply {
+                localMicVolume = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_local_gain", 0f)
+                internalVolume = if (activeSceneName == "MULAI") getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_internal_gain", 1f) else 0f
+                remoteMicVolume = if (microphoneMuted) 0f else getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_remote_gain", 1f)
             }
             if (isLiveStreaming) rtmpStream?.changeAudioSource(source)
             liveDslAudioMixerSource = source
@@ -3019,8 +3075,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun updateAudioMixButton() {
         if (::audioMixButton.isInitialized) {
             audioMixButton.text = when {
+                remoteAudioSelected -> "AUDIO: MIXER MIC REMOTE + INTERNAL"
                 audioMixEnabled -> "AUDIO: INTERNAL + MIC (AKTIF)"
-                remoteAudioSelected -> "AUDIO: MIC REMOTE (WI-FI)"
                 else -> "AUDIO: MIC STUDIO"
             }
         }
@@ -3043,10 +3099,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 MixAudioSource(projection).apply { microphoneVolume = if (microphoneMuted) 0f else 1.5f }
             } else null
             val selectedAudio: AudioSource = when {
-                remoteAudioSelected -> DSLiveAudioMixerSource(ScreenCaptureService.activeProjection).apply {
-                    localMicVolume = 0f
-                    internalVolume = if (activeSceneName == "MULAI") 1.0f else 0.0f
-                    remoteMicVolume = if (microphoneMuted) 0f else 1.0f
+                remoteAudioSelected -> DSLiveAudioMixerSource(ScreenCaptureService.activeProjection, 8766) { connected ->
+                    runOnUiThread {
+                        if (connected) status.text = "MIC REMOTE TERHUBUNG • mixer audio aktif"
+                        else if (remoteAudioSelected && isLiveStreaming) status.text = "MIC REMOTE MENUNGGU • mencoba sambung ulang dari HP kamera"
+                    }
+                }.apply {
+                    localMicVolume = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_local_gain", 0f)
+                    internalVolume = if (activeSceneName == "MULAI") getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_internal_gain", 1f) else 0f
+                    remoteMicVolume = if (microphoneMuted) 0f else getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_remote_gain", 1f)
                 }.also { liveDslAudioMixerSource = it }
                 mixSource != null -> mixSource
                 else -> MicrophoneSource()
