@@ -50,6 +50,8 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "com.dsgame.dslivestudio.STOP_SCREEN_CAPTURE"
         private const val CHANNEL_ID = "ds_screen_capture"
         private const val NOTIFICATION_ID = 4102
+        @Volatile var activeProjection: MediaProjection? = null
+            private set
     }
 
     private var projection: MediaProjection? = null
@@ -87,6 +89,7 @@ class ScreenCaptureService : Service() {
             try {
                 val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 projection = manager.getMediaProjection(resultCode, resultData)
+                activeProjection = projection
                 startProjection()
             } catch (_: Exception) {
                 stopSelf()
@@ -184,6 +187,7 @@ class ScreenCaptureService : Service() {
         virtualDisplay?.release()
         imageReader?.close()
         projection?.stop()
+        if (activeProjection === projection) activeProjection = null
         worker?.quitSafely()
         ScreenCaptureFrames.clear()
         super.onDestroy()
