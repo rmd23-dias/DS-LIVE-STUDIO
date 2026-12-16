@@ -1712,7 +1712,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                                         ).also { if (it !== decoded) decoded.recycle() } else decoded
                                         val wantsPortrait = cameraOutputOrientation == "PORTRAIT"
                                         val isPortrait = oriented.height > oriented.width
-                                        val mustRotate = cameraOutputOrientation != "AUTO && wantsPortrait != isPortrait
+                                        val mustRotate = cameraOutputOrientation != "AUTO" && wantsPortrait != isPortrait
                                         if (mustRotate) {
                                             val correction = android.graphics.Matrix().apply { postRotate(90f) }
                                             val corrected = Bitmap.createBitmap(oriented, 0, 0, oriented.width, oriented.height, correction, true)
