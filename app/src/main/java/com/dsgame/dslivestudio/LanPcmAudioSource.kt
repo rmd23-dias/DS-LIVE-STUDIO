@@ -5,6 +5,7 @@ import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
 import java.io.BufferedInputStream
 import java.io.DataInputStream
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,8 +37,10 @@ class LanPcmAudioSource(
         if (!running.compareAndSet(false, true)) return
         worker = Thread({
             try {
-                server = ServerSocket(port)
-                server?.reuseAddress = true
+                server = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(port))
+                }
                 while (running.get()) {
                     var incoming: Socket? = null
                     try {
