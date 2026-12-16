@@ -441,7 +441,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             clipChildren = false
             clipToPadding = false
         }
-        controlsScroll.addView(controlsContainer, android.widget.ScrollView.LayoutParams(
+        controlsScroll.addView(controlsContainer, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
 
