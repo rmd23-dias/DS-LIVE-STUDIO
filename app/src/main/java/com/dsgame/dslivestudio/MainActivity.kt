@@ -2264,7 +2264,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         applyVideoTransform()
                         it.start()
                         status.text = "VIDEO LOKAL AKTIF • " + videoFitMode
-                        if (screenCaptureEnabled) applyVideoPipLayout() else previewView.visibility = View.GONE
+                        if (!screenCaptureEnabled) previewView.visibility = View.GONE
                     }
                     player.setOnErrorListener { _, what, extra ->
                         status.text = "Video gagal diputar: " + what + "/" + extra
@@ -2324,8 +2324,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val dx = (vw - videoW * scale) / 2f
         val dy = (vh - videoH * scale) / 2f
         val matrix = Matrix().apply {
-            setScale(videoW * scale / vw, videoH * scale / vh)
-            postTranslate(dx / vw * 2f, dy / vh * 2f)
+            setScale(scale, scale)
+            postTranslate(dx, dy)
         }
         texture.setTransform(matrix)
     }
