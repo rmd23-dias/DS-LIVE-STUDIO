@@ -50,6 +50,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.library.rtmp.RtmpStream
@@ -107,6 +108,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var studioVideoSource: StudioVideoSource? = null
     private var liveMicrophoneSource: MicrophoneSource? = null
     private var liveMixAudioSource: MixAudioSource? = null
+    private var lanAudioSource: LanPcmAudioSource? = null
+    private var lanAudioSender: LanAudioSender? = null
+    private var remoteAudioSelected = false
+    private lateinit var remoteAudioButton: Button
     private var audioMixEnabled = false
     private var audioSceneAuto = true
     private var activeSceneName = "MULAI"
@@ -367,6 +372,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         cameraOutputOrientation = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
             .getString("camera_output_orientation", "AUTO") ?: "AUTO"
         audioSceneAuto = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getBoolean("audio_scene_auto", true)
+        remoteAudioSelected = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getBoolean("remote_audio_selected", false)
         buildDashboard()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -635,6 +641,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         ))
         audioMixButton = makeButton("AUDIO: MIC SAJA") { showAudioInputSettings() }
         controlsContainer.addView(audioMixButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ).apply { topMargin = dp(4) })
+        remoteAudioButton = makeButton("KIRIM MIC HP KE STUDIO") { showRemoteAudioSenderDialog() }
+        controlsContainer.addView(remoteAudioButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
         ).apply { topMargin = dp(4) })
         companionRecordButton = makeButton("REKAM CAMERA HP • NONAKTIF") { toggleCompanionRecording() }
@@ -2739,14 +2749,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val options = arrayOf(
             "OTOMATIS PER SCENE",
             "MIKROFON HP STUDIO SAJA",
+            "MIKROFON HP REMOTE VIA WI-FI",
             "AUDIO INTERNAL + MIKROFON"
         )
-        val selected = if (audioSceneAuto) 0 else if (audioMixEnabled) 2 else 1
+        val selected = if (audioSceneAuto) 0 else if (remoteAudioSelected) 2 else if (audioMixEnabled) 3 else 1
         AlertDialog.Builder(this)
             .setTitle("INPUT AUDIO")
             .setMessage(
                 "Pilih sumber audio siaran. Mode otomatis: MULAI/persiapan memakai audio internal + mikrofon jika izin tersedia; HOST, MATCH, ARENA dan ISTIRAHAT memakai mikrofon saja. Saat ISTIRAHAT, audio internal dimatikan tetapi mikrofon host tetap aktif.\n\n" +
-                "Catatan: audio internal Android menangkap audio aplikasi lain yang diizinkan Android, bukan menjamin audio MediaPlayer milik DS LIVE STUDIO. Kamera remote saat ini mengirim video JPEG saja, belum mengirim mikrofon."
+                "MIC REMOTE: HP kamera dapat mengirim mikrofon lewat Wi-Fi pada port 8766, terpisah dari video JPEG port 8765. Pilih MIC HP REMOTE di sini pada HP studio, mulai LIVE, lalu tekan KIRIM MIC HP KE STUDIO pada HP kamera. Kedua HP harus satu Wi-Fi."
             )
             .setSingleChoiceItems(options, selected) { dialog, which ->
                 when (which) {
@@ -2758,18 +2769,26 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     }
                     1 -> {
                         audioSceneAuto = false
-                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", false).apply()
+                        remoteAudioSelected = false
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                            .putBoolean("audio_scene_auto", false).putBoolean("remote_audio_selected", false).apply()
                         setLiveAudioInternal(false)
+                        if (isLiveStreaming) switchToLocalMicrophone()
                         status.text = "INPUT AUDIO: mikrofon HP studio"
                     }
                     2 -> {
                         audioSceneAuto = false
-                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", false).apply()
-                        if (ScreenCaptureService.activeProjection != null) {
-                            setLiveAudioInternal(true)
-                        } else {
-                            toggleAudioMix()
-                        }
+                        remoteAudioSelected = true
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                            .putBoolean("audio_scene_auto", false).putBoolean("remote_audio_selected", true).apply()
+                        activateRemoteAudio()
+                    }
+                    3 -> {
+                        audioSceneAuto = false
+                        remoteAudioSelected = false
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                            .putBoolean("audio_scene_auto", false).putBoolean("remote_audio_selected", false).apply()
+                        if (ScreenCaptureService.activeProjection != null) setLiveAudioInternal(true) else toggleAudioMix()
                     }
                 }
                 dialog.dismiss()
@@ -2781,6 +2800,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun applySceneAudio(scene: String) {
         if (!audioSceneAuto) return
         val needsInternalAudio = scene == "MULAI"
+        if (!needsInternalAudio && remoteAudioSelected) {
+            activateRemoteAudio()
+            return
+        }
         if (needsInternalAudio && ScreenCaptureService.activeProjection == null) {
             status.text = "Scene persiapan aktif • tekan INPUT AUDIO dan izinkan AUDIO INTERNAL + MIKROFON untuk musik dari aplikasi lain."
             return
@@ -2802,11 +2825,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         if (audioMixEnabled) {
             try {
-                val mic = MicrophoneSource()
-                if (microphoneMuted) mic.mute()
-                if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
-                liveMicrophoneSource = if (isLiveStreaming) mic else null
-                liveMixAudioSource = null
+                if (remoteAudioSelected) {
+                    activateRemoteAudio()
+                } else {
+                    val mic = MicrophoneSource()
+                    if (microphoneMuted) mic.mute()
+                    if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
+                    liveMicrophoneSource = if (isLiveStreaming) mic else null
+                    liveMixAudioSource = null
+                }
                 audioMixEnabled = false
                 updateAudioMixButton()
                 if (!screenCaptureEnabled) {
@@ -2820,6 +2847,79 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             audioMixEnabled = false
             updateAudioMixButton()
         }
+    }
+
+    private fun switchToLocalMicrophone() {
+        try {
+            val mic = MicrophoneSource()
+            if (microphoneMuted) mic.mute()
+            if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
+            liveMicrophoneSource = if (isLiveStreaming) mic else null
+            liveMixAudioSource = null
+            lanAudioSource = null
+            audioMixEnabled = false
+            updateAudioMixButton()
+        } catch (e: Exception) {
+            status.text = "Gagal mengaktifkan mikrofon lokal: " + e.localizedMessage
+        }
+    }
+
+    private fun activateRemoteAudio() {
+        try {
+            val source = LanPcmAudioSource(8766)
+            if (microphoneMuted) source.mute()
+            if (isLiveStreaming) rtmpStream?.changeAudioSource(source)
+            lanAudioSource = source
+            liveMicrophoneSource = null
+            liveMixAudioSource = null
+            audioMixEnabled = false
+            updateAudioMixButton()
+            status.text = "PENERIMA MIC REMOTE AKTIF • port 8766 • tunggu HP kamera mengirim audio"
+        } catch (e: Exception) {
+            status.text = "Gagal menyiapkan penerima audio remote: " + e.localizedMessage
+        }
+    }
+
+    private fun showRemoteAudioSenderDialog() {
+        val current = lanAudioSender
+        if (current?.isRunning() == true) {
+            current.stop()
+            lanAudioSender = null
+            remoteAudioButton.text = "KIRIM MIC HP KE STUDIO"
+            status.text = "Pengiriman mikrofon remote dihentikan."
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            Toast.makeText(this, "Izinkan mikrofon untuk mengirim audio.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "IP HP studio, contoh 192.168.1.10"
+            setSingleLine(true)
+            setText(getSharedPreferences("ds_live_studio", MODE_PRIVATE).getString("remote_audio_host", ""))
+        }
+        AlertDialog.Builder(this).setTitle("KIRIM AUDIO MIC KE STUDIO")
+            .setMessage("Di HP studio: pilih INPUT AUDIO > MIKROFON HP REMOTE VIA WI-FI, lalu mulai LIVE. Masukkan IP HP studio di sini. Kedua HP harus berada pada Wi-Fi yang sama. Port audio: 8766.")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("MULAI KIRIM") { _, _ ->
+                val host = input.text.toString().trim()
+                if (host.isBlank()) {
+                    Toast.makeText(this, "IP HP studio wajib diisi.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("remote_audio_host", host).apply()
+                val sender = LanAudioSender(host, 8766) { message ->
+                    runOnUiThread {
+                        status.text = message
+                        remoteAudioButton.text = if (message.contains("TERHUBUNG")) "STOP KIRIM MIC REMOTE" else "KIRIM MIC HP KE STUDIO"
+                    }
+                }
+                lanAudioSender = sender
+                sender.start()
+                remoteAudioButton.text = "STOP KIRIM MIC REMOTE"
+            }.show()
     }
 
     private fun toggleAudioMix() {
@@ -2905,14 +3005,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     ?: throw IllegalStateException("Izin Screen Capture audio belum aktif. Tekan AUDIO: MIC SAJA lalu aktifkan AUDIO INTERNAL + MIC.")
                 MixAudioSource(projection).apply { microphoneVolume = 1.5f }
             } else null
-            val micSource = if (mixSource == null) MicrophoneSource() else null
-            val stream = RtmpStream(this, this, source, mixSource ?: micSource!!)
+            val selectedAudio: AudioSource = when {
+                remoteAudioSelected -> LanPcmAudioSource(8766).also { lanAudioSource = it }
+                mixSource != null -> mixSource
+                else -> MicrophoneSource()
+            }
+            val micSource = selectedAudio as? MicrophoneSource
+            val stream = RtmpStream(this, this, source, selectedAudio)
             val prepared = stream.prepareVideo(1280, 720, 2_500_000, 15, 2, 0) &&
                 stream.prepareAudio(44100, false, 64000, true, true)
             if (!prepared) throw IllegalStateException("Encoder video/audio tidak dapat disiapkan")
             studioVideoSource = source
             liveMicrophoneSource = micSource
             liveMixAudioSource = mixSource
+            if (selectedAudio is LanPcmAudioSource) lanAudioSource = selectedAudio
             rtmpStream = stream
             isLiveStreaming = true
             stream.startStream(endpoint)
@@ -2940,6 +3046,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         studioVideoSource = null
         liveMicrophoneSource = null
         liveMixAudioSource = null
+        lanAudioSource = null
         liveButton.text = "PENGATURAN LIVE / MULAI"
         status.text = "Siaran LIVE dihentikan."
     }
@@ -2958,9 +3065,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (microphoneMuted) {
             liveMicrophoneSource?.mute()
             liveMixAudioSource?.mute()
+            lanAudioSource?.mute()
         } else {
             liveMicrophoneSource?.unMute()
             liveMixAudioSource?.unMute()
+            lanAudioSource?.unMute()
         }
         microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
         status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
