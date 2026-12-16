@@ -2889,6 +2889,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             status.text = "Pengiriman mikrofon remote dihentikan."
             return
         }
+        if (recording != null) {
+            Toast.makeText(this, "Hentikan rekaman lokal kamera terlebih dahulu agar mikrofon bisa dipakai untuk audio remote.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
             Toast.makeText(this, "Izinkan mikrofon untuk mengirim audio.", Toast.LENGTH_LONG).show()
@@ -2985,7 +2989,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun updateAudioMixButton() {
         if (::audioMixButton.isInitialized) {
-            audioMixButton.text = if (audioMixEnabled) "AUDIO: INTERNAL + MIC (AKTIF)" else "AUDIO: MIC SAJA"
+            audioMixButton.text = when {
+                audioMixEnabled -> "AUDIO: INTERNAL + MIC (AKTIF)"
+                remoteAudioSelected -> "AUDIO: MIC REMOTE (WI-FI)"
+                else -> "AUDIO: MIC STUDIO"
+            }
         }
     }
 
@@ -3144,6 +3152,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         stopVideoSource()
         dexDialog?.dismiss()
         stopRemoteCamera()
+        lanAudioSender?.stop()
+        lanAudioSender = null
         synchronized(cameraFrameLock) {
             latestCameraFrame?.recycle()
             latestCameraFrame = null
