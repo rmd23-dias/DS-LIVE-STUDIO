@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class DSLiveAudioMixerSource(
     private val projection: MediaProjection?,
-    private val port: Int = 8766
+    private val port: Int = 8766,
+    private val onRemoteConnectionChanged: (Boolean) -> Unit = {}
 ) : AudioSource() {
 
     private class PcmQueue {
@@ -99,7 +100,7 @@ class DSLiveAudioMixerSource(
         val localReady = local.init(sampleRate, false, echoCanceler, noiseSuppressor)
         if (!localReady) return false
         localSource = local
-        val remote = LanPcmAudioSource(port)
+        val remote = LanPcmAudioSource(port, onRemoteConnectionChanged)
         if (!remote.init(sampleRate, false, false, false)) {
             local.release()
             localSource = null
@@ -116,6 +117,7 @@ class DSLiveAudioMixerSource(
                 source.microphoneVolume = localMicVolume
                 source.internalVolume = internalVolume
             }
+            is MicrophoneSource -> source.microphoneVolume = localMicVolume
         }
     }
 
@@ -125,7 +127,7 @@ class DSLiveAudioMixerSource(
         localPcm.clear()
         remotePcm.clear()
         localSource?.start(localCallback)
-        remoteSource?.volume = remoteMicVolume
+        remoteSource?.volume = 1.0f
         remoteSource?.start(remoteCallback)
 
         mixerThread = Thread({
