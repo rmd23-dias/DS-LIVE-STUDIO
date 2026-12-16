@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var liveMicrophoneSource: MicrophoneSource? = null
     private var liveMixAudioSource: MixAudioSource? = null
     private var audioMixEnabled = false
+    private var audioSceneAuto = true
+    private var activeSceneName = "MULAI"
     private lateinit var audioMixButton: Button
     private var screenCaptureEnabled = false
     private lateinit var dashboardRoot: LinearLayout
@@ -363,6 +365,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         cameraOutputOrientation = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
             .getString("camera_output_orientation", "AUTO") ?: "AUTO"
+        audioSceneAuto = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getBoolean("audio_scene_auto", true)
         buildDashboard()
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
@@ -629,7 +632,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         controlsContainer.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
-        audioMixButton = makeButton("AUDIO: MIC SAJA") { toggleAudioMix() }
+        audioMixButton = makeButton("AUDIO: MIC SAJA") { showAudioInputSettings() }
         controlsContainer.addView(audioMixButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
         ).apply { topMargin = dp(4) })
@@ -1209,6 +1212,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun applyScene(scene: String) {
         showSceneTransition {
+            activeSceneName = scene
+            applySceneAudio(scene)
             val selected = if (scene == "VS PLAYER") "VS" else scene
             when (selected) {
                 "HOST" -> setCameraLayout("PIP")
@@ -2691,6 +2696,93 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
                 dialog.show()
             }
+    }
+
+    private fun showAudioInputSettings() {
+        val options = arrayOf(
+            "OTOMATIS PER SCENE",
+            "MIKROFON HP STUDIO SAJA",
+            "AUDIO INTERNAL + MIKROFON"
+        )
+        val selected = if (audioSceneAuto) 0 else if (audioMixEnabled) 2 else 1
+        AlertDialog.Builder(this)
+            .setTitle("INPUT AUDIO")
+            .setMessage(
+                "Pilih sumber audio siaran. Mode otomatis: MULAI/persiapan memakai audio internal + mikrofon jika izin tersedia; HOST, MATCH, ARENA dan ISTIRAHAT memakai mikrofon saja. Saat ISTIRAHAT, audio internal dimatikan tetapi mikrofon host tetap aktif.\n\n" +
+                "Catatan: audio internal Android menangkap audio aplikasi lain yang diizinkan Android, bukan menjamin audio MediaPlayer milik DS LIVE STUDIO. Kamera remote saat ini mengirim video JPEG saja, belum mengirim mikrofon."
+            )
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        audioSceneAuto = true
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", true).apply()
+                        applySceneAudio(activeSceneName)
+                        status.text = "INPUT AUDIO: otomatis per scene"
+                    }
+                    1 -> {
+                        audioSceneAuto = false
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", false).apply()
+                        setLiveAudioInternal(false)
+                        status.text = "INPUT AUDIO: mikrofon HP studio"
+                    }
+                    2 -> {
+                        audioSceneAuto = false
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putBoolean("audio_scene_auto", false).apply()
+                        if (ScreenCaptureService.activeProjection != null) {
+                            setLiveAudioInternal(true)
+                        } else {
+                            toggleAudioMix()
+                        }
+                    }
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
+    private fun applySceneAudio(scene: String) {
+        if (!audioSceneAuto) return
+        val needsInternalAudio = scene == "MULAI"
+        if (needsInternalAudio && ScreenCaptureService.activeProjection == null) {
+            status.text = "Scene persiapan aktif • tekan INPUT AUDIO dan izinkan AUDIO INTERNAL + MIKROFON untuk musik dari aplikasi lain."
+            return
+        }
+        setLiveAudioInternal(needsInternalAudio)
+    }
+
+    private fun setLiveAudioInternal(enabled: Boolean) {
+        if (enabled) {
+            val projection = ScreenCaptureService.activeProjection
+            if (projection == null) {
+                audioMixEnabled = false
+                updateAudioMixButton()
+                status.text = "Audio internal belum diizinkan. Tekan INPUT AUDIO untuk memberi izin."
+                return
+            }
+            enableAudioMix(projection)
+            return
+        }
+        if (audioMixEnabled) {
+            try {
+                val mic = MicrophoneSource()
+                if (microphoneMuted) mic.mute()
+                if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
+                liveMicrophoneSource = if (isLiveStreaming) mic else null
+                liveMixAudioSource = null
+                audioMixEnabled = false
+                updateAudioMixButton()
+                if (!screenCaptureEnabled) {
+                    stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                    ScreenCaptureFrames.clear()
+                }
+            } catch (e: Exception) {
+                status.text = "Gagal mengalihkan audio ke mikrofon: " + e.localizedMessage
+            }
+        } else {
+            audioMixEnabled = false
+            updateAudioMixButton()
+        }
     }
 
     private fun toggleAudioMix() {
