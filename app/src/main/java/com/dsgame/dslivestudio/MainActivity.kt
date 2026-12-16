@@ -14,6 +14,7 @@ import android.app.Dialog
 import android.widget.SeekBar
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -115,6 +116,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var videoTexture: TextureView? = null
     private var videoSurface: Surface? = null
     private var videoVolume = 0.85f
+    private var selectedVideoUri: Uri? = null
+    private var videoFitMode = "FIT"
+    private var videoLayoutMode = "FULL"
     private var cropLeftPct = 0
     private var cropTopPct = 0
     private var cropRightPct = 0
@@ -300,7 +304,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (uri != null) addGalleryImage(uri)
     }
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) addVideoSource(uri)
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            selectedVideoUri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("selected_video_uri", uri.toString()).apply()
+            addVideoSource(uri)
+        }
     }
     private val playerAImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, true) }
     private val playerBImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, false) }
@@ -433,6 +442,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (_: Exception) { }
         if (adPlaylist.isEmpty() && breakVideoUri != null) adPlaylist.add(breakVideoUri!!)
         openingVideoUri = studioPrefs.getString("opening_video_uri", null)?.let { Uri.parse(it) }
+        selectedVideoUri = studioPrefs.getString("selected_video_uri", null)?.let { Uri.parse(it) }
+        videoVolume = studioPrefs.getFloat("video_volume", 0.85f).coerceIn(0f, 1f)
+        videoFitMode = studioPrefs.getString("video_fit_mode", "FIT") ?: "FIT"
+        videoLayoutMode = studioPrefs.getString("video_layout_mode", "FULL") ?: "FULL"
         playerAUri = studioPrefs.getString("player_a_photo", null)?.let { Uri.parse(it) }
         playerBUri = studioPrefs.getString("player_b_photo", null)?.let { Uri.parse(it) }
         sceneGraphics = SceneGraphicsView(this).apply {
@@ -568,6 +581,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() },
             LinearLayout.LayoutParams(dp(126), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("PLAY / PAUSE VIDEO") { toggleVideoPlayback() },
+            LinearLayout.LayoutParams(dp(158), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("STOP VIDEO") { stopVideoSource() },
+            LinearLayout.LayoutParams(dp(104), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("CROP AREA") { showCaptureCropDialog() },
             LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("SCREEN CAPTURE") { toggleScreenCapture() },
@@ -2235,9 +2252,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     player.isLooping = loop
                     player.setOnCompletionListener { onComplete?.invoke() }
                     player.setVolume(videoVolume, videoVolume)
+                    player.setOnVideoSizeChangedListener { _, _, _ -> applyVideoTransform() }
                     player.setOnPreparedListener {
+                        it.setVolume(videoVolume, videoVolume)
+                        applyVideoLayout(videoLayoutMode)
+                        applyVideoTransform()
                         it.start()
-                        status.text = "VIDEO LOKAL AKTIF • sumber dapat diatur di preview"
+                        status.text = "VIDEO LOKAL AKTIF • " + videoFitMode
                         if (screenCaptureEnabled) applyVideoPipLayout() else previewView.visibility = View.GONE
                     }
                     player.setOnErrorListener { _, what, extra ->
@@ -2261,18 +2282,71 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         status.text = "Menyiapkan video lokal..."
     }
 
-    private fun applyVideoPipLayout() {
+    private fun applyVideoLayout(mode: String) {
         val texture = videoTexture ?: return
+        videoLayoutMode = mode
         val width = (previewFrame.width * 0.34f).toInt().coerceAtLeast(dp(120))
         val height = (width * 9f / 16f).toInt()
-        texture.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.END).apply {
-            setMargins(dp(10), dp(10), dp(10), dp(10))
+        texture.layoutParams = when (mode) {
+            "PIP_TR" -> FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.END).apply {
+                setMargins(dp(10), dp(10), dp(10), dp(10))
+            }
+            "PIP_BL" -> FrameLayout.LayoutParams(width, height, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(dp(10), dp(10), dp(10), dp(10))
+            }
+            else -> FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        enableDragging(texture)
+        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("video_layout_mode", mode).apply()
+        if (mode != "FULL") enableDragging(texture)
         texture.bringToFront()
         sceneOverlay.bringToFront()
         remotePreview.bringToFront()
         remotePreview3.bringToFront()
+        applyVideoTransform()
+    }
+
+    private fun applyVideoPipLayout() = applyVideoLayout("PIP_TR")
+
+    private fun applyVideoTransform() {
+        val texture = videoTexture ?: return
+        val player = videoPlayer ?: return
+        val vw = texture.width.toFloat()
+        val vh = texture.height.toFloat()
+        val videoW = player.videoWidth.toFloat()
+        val videoH = player.videoHeight.toFloat()
+        if (vw <= 0f || vh <= 0f || videoW <= 0f || videoH <= 0f) return
+        val scale = if (videoFitMode == "CROP") maxOf(vw / videoW, vh / videoH) else minOf(vw / videoW, vh / videoH)
+        val dx = (vw - videoW * scale) / 2f
+        val dy = (vh - videoH * scale) / 2f
+        val matrix = Matrix().apply {
+            setScale(videoW * scale / vw, videoH * scale / vh)
+            postTranslate(dx / vw * 2f, dy / vh * 2f)
+        }
+        texture.setTransform(matrix)
+    }
+
+    private fun toggleVideoPlayback() {
+        val player = videoPlayer
+        if (player == null) {
+            val uri = selectedVideoUri
+            if (uri != null) addVideoSource(uri)
+            else {
+                Toast.makeText(this, "Pilih VIDEO FILE terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                videoPicker.launch(arrayOf("video/*"))
+            }
+            return
+        }
+        try {
+            if (player.isPlaying) {
+                player.pause()
+                status.text = "VIDEO DIJEDA"
+            } else {
+                player.start()
+                status.text = "VIDEO DIPUTAR"
+            }
+        } catch (e: Exception) {
+            status.text = "Kontrol video gagal: " + e.localizedMessage
+        }
     }
 
     private fun stopVideoSource() {
@@ -2294,26 +2368,27 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 .setNegativeButton("TUTUP", null).show()
             return
         }
-        val options = arrayOf("Video layar penuh", "PIP kanan atas", "PIP kiri bawah", "Atur volume video", "Hapus video")
+        val options = arrayOf("Video layar penuh", "PIP kanan atas", "PIP kiri bawah", "FIT • tampil utuh", "CROP • isi layar", "Atur volume video", "Hapus video")
         AlertDialog.Builder(this).setTitle("Pengaturan video")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> {
-                        videoTexture?.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        videoTexture?.bringToFront()
-                        sceneOverlay.bringToFront()
+                    0 -> applyVideoLayout("FULL")
+                    1 -> applyVideoLayout("PIP_TR")
+                    2 -> applyVideoLayout("PIP_BL")
+                    3 -> {
+                        videoFitMode = "FIT"
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("video_fit_mode", videoFitMode).apply()
+                        applyVideoTransform()
+                        status.text = "Mode FIT aktif • seluruh gambar video terlihat"
                     }
-                    1 -> applyVideoPipLayout()
-                    2 -> {
-                        val v = videoTexture ?: return@setItems
-                        val w = (previewFrame.width * 0.34f).toInt().coerceAtLeast(dp(120))
-                        v.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.START)
-                        enableDragging(v)
-                        v.bringToFront()
-                        sceneOverlay.bringToFront()
+                    4 -> {
+                        videoFitMode = "CROP"
+                        getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("video_fit_mode", videoFitMode).apply()
+                        applyVideoTransform()
+                        status.text = "Mode CROP aktif • video memenuhi area"
                     }
-                    3 -> showVideoVolume()
-                    4 -> stopVideoSource()
+                    5 -> showVideoVolume()
+                    6 -> stopVideoSource()
                 }
             }.show()
     }
@@ -2326,6 +2401,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setPositiveButton("SIMPAN") { _, _ ->
                 videoVolume = seek.progress / 100f
                 videoPlayer?.setVolume(videoVolume, videoVolume)
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putFloat("video_volume", videoVolume).apply()
                 status.text = "Volume playback video: " + seek.progress + "%"
             }.show()
     }
