@@ -48,6 +48,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.pedro.common.ConnectChecker
 import com.pedro.library.util.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.library.rtmp.RtmpStream
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -102,6 +103,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var activeLivePlatform = "YouTube"
     private var studioVideoSource: StudioVideoSource? = null
     private var liveMicrophoneSource: MicrophoneSource? = null
+    private var liveMixAudioSource: MixAudioSource? = null
+    private var audioMixEnabled = false
+    private lateinit var audioMixButton: Button
     private var screenCaptureEnabled = false
     private lateinit var dashboardRoot: LinearLayout
     private var dexDialog: Dialog? = null
@@ -275,6 +279,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         else status.text = "Izin kamera diperlukan untuk menggunakan studio."
     }
 
+    private val audioCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+            waitForAudioProjection(0)
+        } else {
+            status.text = "Izin audio internal dibatalkan. Mikrofon tetap dapat digunakan."
+        }
+    }
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) addGalleryImage(uri)
     }
@@ -589,6 +606,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         controlsContainer.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
+        audioMixButton = makeButton("AUDIO: MIC SAJA") { toggleAudioMix() }
+        controlsContainer.addView(audioMixButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ).apply { topMargin = dp(4) })
         companionRecordButton = makeButton("REKAM CAMERA HP • NONAKTIF") { toggleCompanionRecording() }
         companionRecordButton.isEnabled = false
         controlsContainer.addView(companionRecordButton, LinearLayout.LayoutParams(
@@ -2231,6 +2252,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun toggleScreenCapture() {
         if (screenCaptureEnabled) {
             stopScreenCapture()
+        } else if (ScreenCaptureService.activeProjection != null) {
+            screenCaptureEnabled = true
+            screenCapturePreview.visibility = View.VISIBLE
+            previewView.visibility = View.GONE
+            networkHandler.removeCallbacks(capturePreviewTicker)
+            networkHandler.post(capturePreviewTicker)
+            status.text = "Screen Capture aktif menggunakan izin yang sudah diberikan."
         } else {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
@@ -2239,6 +2267,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun stopScreenCapture() {
         screenCaptureEnabled = false
+        if (audioMixEnabled) {
+            try { rtmpStream?.changeAudioSource(MicrophoneSource()) } catch (_: Exception) { }
+            audioMixEnabled = false
+            liveMixAudioSource = null
+            updateAudioMixButton()
+        }
         networkHandler.removeCallbacks(capturePreviewTicker)
         stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
         ScreenCaptureFrames.clear()
@@ -2387,6 +2421,73 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
     }
 
+    private fun toggleAudioMix() {
+        if (audioMixEnabled) {
+            try { rtmpStream?.changeAudioSource(MicrophoneSource()) } catch (e: Exception) {
+                Toast.makeText(this, "Gagal kembali ke mikrofon: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                return
+            }
+            audioMixEnabled = false
+            liveMixAudioSource = null
+            updateAudioMixButton()
+            if (!screenCaptureEnabled) {
+                stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                ScreenCaptureFrames.clear()
+            }
+            status.text = "Audio internal mati • mikrofon saja aktif."
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "Audio internal memerlukan Android 10 atau lebih baru.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val active = ScreenCaptureService.activeProjection
+        if (active != null) {
+            enableAudioMix(active)
+        } else {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            audioCaptureLauncher.launch(manager.createScreenCaptureIntent())
+        }
+    }
+
+    private fun waitForAudioProjection(attempt: Int) {
+        val projection = ScreenCaptureService.activeProjection
+        if (projection != null) {
+            enableAudioMix(projection)
+        } else if (attempt < 12) {
+            networkHandler.postDelayed({ waitForAudioProjection(attempt + 1) }, 250)
+        } else {
+            status.text = "Izin diterima, tetapi layanan audio internal belum siap. Coba lagi."
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun enableAudioMix(projection: android.media.projection.MediaProjection) {
+        try {
+            audioMixEnabled = true
+            updateAudioMixButton()
+            status.text = "Audio internal + mikrofon aktif. Suara aplikasi studio sendiri tidak ditargetkan oleh capture internal Android."
+            if (isLiveStreaming) {
+                val mix = MixAudioSource(projection)
+                mix.microphoneVolume = 1.5f
+                rtmpStream?.changeAudioSource(mix)
+                liveMicrophoneSource = null
+                liveMixAudioSource = mix
+            }
+        } catch (e: Exception) {
+            audioMixEnabled = false
+            updateAudioMixButton()
+            status.text = "Gagal mengaktifkan audio campuran: ${e.localizedMessage}"
+            Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun updateAudioMixButton() {
+        if (::audioMixButton.isInitialized) {
+            audioMixButton.text = if (audioMixEnabled) "AUDIO: INTERNAL + MIC (AKTIF)" else "AUDIO: MIC SAJA"
+        }
+    }
+
     private fun startLiveStream(endpoint: String) {
         if (isCompositedRecording) {
             Toast.makeText(this, "Hentikan rekaman lokal sebelum memulai LIVE pada versi ini.", Toast.LENGTH_LONG).show()
@@ -2398,13 +2499,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         try {
             val source = StudioVideoSource()
-            val micSource = MicrophoneSource()
-            val stream = RtmpStream(this, this, source, micSource)
+            val mixSource = if (audioMixEnabled) {
+                val projection = ScreenCaptureService.activeProjection
+                    ?: throw IllegalStateException("Izin Screen Capture audio belum aktif. Tekan AUDIO: MIC SAJA lalu aktifkan AUDIO INTERNAL + MIC.")
+                MixAudioSource(projection).apply { microphoneVolume = 1.5f }
+            } else null
+            val micSource = if (mixSource == null) MicrophoneSource() else null
+            val stream = RtmpStream(this, this, source, mixSource ?: micSource!!)
             val prepared = stream.prepareVideo(1280, 720, 2_500_000, 15, 2, 0) &&
                 stream.prepareAudio(44100, false, 64000, true, true)
             if (!prepared) throw IllegalStateException("Encoder video/audio tidak dapat disiapkan")
             studioVideoSource = source
             liveMicrophoneSource = micSource
+            liveMixAudioSource = mixSource
             rtmpStream = stream
             isLiveStreaming = true
             stream.startStream(endpoint)
@@ -2418,6 +2525,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             rtmpStream = null
             studioVideoSource = null
             liveMicrophoneSource = null
+            liveMixAudioSource = null
             status.text = "Gagal memulai LIVE: ${e.localizedMessage}"
             Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
         }
@@ -2430,6 +2538,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         rtmpStream = null
         studioVideoSource = null
         liveMicrophoneSource = null
+        liveMixAudioSource = null
         liveButton.text = "PENGATURAN LIVE / MULAI"
         status.text = "Siaran LIVE dihentikan."
     }
@@ -2445,7 +2554,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun toggleMicrophoneMute() {
         microphoneMuted = !microphoneMuted
         compositorRecorder?.setMicrophoneMuted(microphoneMuted)
-        if (microphoneMuted) liveMicrophoneSource?.mute() else liveMicrophoneSource?.unMute()
+        if (microphoneMuted) {
+            liveMicrophoneSource?.mute()
+            liveMixAudioSource?.mute()
+        } else {
+            liveMicrophoneSource?.unMute()
+            liveMixAudioSource?.unMute()
+        }
         microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
         status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
     }
