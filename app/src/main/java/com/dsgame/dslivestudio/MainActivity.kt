@@ -163,14 +163,42 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.BLACK)
-                val fw = previewFrame.width.coerceAtLeast(1)
-                val fh = previewFrame.height.coerceAtLeast(1)
-                val scale = minOf(1280f / fw, 720f / fh)
-                val save = canvas.save()
-                canvas.scale(scale, scale)
-                canvas.translate((1280f / scale - fw) / 2f, (720f / scale - fh) / 2f)
-                previewFrame.draw(canvas)
-                canvas.restoreToCount(save)
+                val cameraFrame = if (screenCaptureEnabled) {
+                    lastCaptureDisplay?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                } else {
+                    synchronized(cameraFrameLock) {
+                        latestCameraFrame?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                    }
+                }
+                if (cameraFrame != null) {
+                    val sourceRect = Rect(0, 0, cameraFrame.width, cameraFrame.height)
+                    val sourceAspect = cameraFrame.width.toFloat() / cameraFrame.height.coerceAtLeast(1)
+                    val targetAspect = 1280f / 720f
+                    val crop = if (sourceAspect > targetAspect) {
+                        val cropWidth = (cameraFrame.height * targetAspect).toInt().coerceAtLeast(1)
+                        val left = (cameraFrame.width - cropWidth) / 2
+                        Rect(left, 0, left + cropWidth, cameraFrame.height)
+                    } else {
+                        val cropHeight = (cameraFrame.width / targetAspect).toInt().coerceAtLeast(1)
+                        val top = (cameraFrame.height - cropHeight) / 2
+                        Rect(0, top, cameraFrame.width, top + cropHeight)
+                    }
+                    canvas.drawBitmap(cameraFrame, crop, Rect(0, 0, 1280, 720), null)
+                    cameraFrame.recycle()
+                }
+                if (::previewFrame.isInitialized && previewFrame.width > 0 && previewFrame.height > 0) {
+                    val save = canvas.save()
+                    canvas.scale(1280f / previewFrame.width, 720f / previewFrame.height)
+                    for (index in 0 until previewFrame.childCount) {
+                        val child = previewFrame.getChildAt(index)
+                        if (child === previewView || child === screenCapturePreview || child.visibility != View.VISIBLE) continue
+                        val childSave = canvas.save()
+                        canvas.translate(child.left.toFloat(), child.top.toFloat())
+                        child.draw(canvas)
+                        canvas.restoreToCount(childSave)
+                    }
+                    canvas.restoreToCount(save)
+                }
                 studioVideoSource?.updateFrame(bitmap) ?: bitmap.recycle()
             } catch (_: Exception) { }
             if (isLiveStreaming) networkHandler.postDelayed(this, 66)
@@ -216,6 +244,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var networkServer: LanCameraServer? = null
     private val networkHandler = Handler(Looper.getMainLooper())
     @Volatile private var latestJpeg: ByteArray? = null
+    private val cameraFrameLock = Any()
+    @Volatile private var latestCameraFrame: Bitmap? = null
     @Volatile private var remoteActive = false
     @Volatile private var remoteActive3 = false
     @Volatile private var lastRemoteFrame2 = 0L
@@ -1611,6 +1641,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         analysis.setAnalyzer(cameraExecutor) { image ->
                             try {
                                 if (networkServer != null) latestJpeg = imageProxyToJpeg(image)
+                                if (isLiveStreaming || isCompositedRecording) {
+                                    val jpeg = imageProxyToJpeg(image)
+                                    val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                                    if (decoded != null) {
+                                        val degrees = image.imageInfo.rotationDegrees
+                                        val matrix = android.graphics.Matrix().apply { postRotate(degrees.toFloat()) }
+                                        val oriented = if (degrees == 0) decoded else Bitmap.createBitmap(
+                                            decoded, 0, 0, decoded.width, decoded.height, matrix, true
+                                        ).also { if (it !== decoded) decoded.recycle() }
+                                        synchronized(cameraFrameLock) {
+                                            val previous = latestCameraFrame
+                                            latestCameraFrame = oriented
+                                            if (previous != null && previous !== oriented && !previous.isRecycled) previous.recycle()
+                                        }
+                                    }
+                                }
                             } catch (_: Exception) {
                             } finally {
                                 image.close()
@@ -2371,6 +2417,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         stopVideoSource()
         dexDialog?.dismiss()
         stopRemoteCamera()
+        synchronized(cameraFrameLock) {
+            latestCameraFrame?.recycle()
+            latestCameraFrame = null
+        }
         networkHandler.removeCallbacksAndMessages(null)
         networkServer?.stop()
         networkServer = null
