@@ -1220,8 +1220,24 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             applySceneAudio(scene)
             val selected = if (scene == "VS PLAYER") "VS" else scene
             when (selected) {
-                "HOST" -> setCameraLayout("HOST_ONLY")
-                "ARENA" -> setCameraLayout("ARENA_ONLY")
+                "HOST" -> {
+                    val source = cameraRoleSource("HOST")
+                    if (!cameraSourceReady(source)) {
+                        status.text = "Sumber HOST belum siap: $source. Sambungkan kamera terlebih dahulu."
+                        showCameraReadiness()
+                        return@showSceneTransition
+                    }
+                    setCameraLayout("HOST_ONLY")
+                }
+                "ARENA" -> {
+                    val source = cameraRoleSource("ARENA")
+                    if (!cameraSourceReady(source)) {
+                        status.text = "Sumber ARENA belum siap: $source. Sambungkan kamera terlebih dahulu."
+                        showCameraReadiness()
+                        return@showSceneTransition
+                    }
+                    setCameraLayout("ARENA_ONLY")
+                }
                 "VS" -> {
                     setCameraLayout("SINGLE")
                     sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
