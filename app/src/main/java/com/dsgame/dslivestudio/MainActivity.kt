@@ -1,6 +1,7 @@
 package com.dsgame.dslivestudio
 
 import android.Manifest
+import android.hardware.display.DisplayManager
 import android.content.ContentValues
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -243,6 +244,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     // AUTO follows device rotation; LANDSCAPE/PORTRAIT lock the composed camera orientation.
     private var cameraOutputOrientation = "AUTO"
+    private var displayRotationListener: DisplayManager.DisplayListener? = null
     private val overlayViews = mutableListOf<View>()
     private var imageSizeDp = 112
     private var cameraLayoutMode = "PIP"
@@ -1785,19 +1787,45 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (::previewView.isInitialized) {
-            val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
-            previewView.post {
-                videoCapture?.targetRotation = rotation
-                imageAnalysis?.targetRotation = rotation
-                val preview = Preview.Builder().setTargetRotation(rotation).build().also {
-                    it.setSurfaceProvider(previewView.surfaceProvider)
+    private fun refreshCameraDisplayRotation() {
+        if (!::previewView.isInitialized) return
+        previewView.post {
+            val rotation = previewView.display?.rotation ?: windowManager.defaultDisplay.rotation
+            videoCapture?.targetRotation = rotation
+            imageAnalysis?.targetRotation = rotation
+            val preview = Preview.Builder().setTargetRotation(rotation).build().also {
+                it.setSurfaceProvider(previewView.surfaceProvider)
+            }
+            bindUseCases(preview)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        if (displayRotationListener == null) {
+            displayRotationListener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) {}
+                override fun onDisplayRemoved(displayId: Int) {}
+                override fun onDisplayChanged(displayId: Int) {
+                    val previewDisplayId = if (::previewView.isInitialized) previewView.display?.displayId else null
+                    if (previewDisplayId == null || displayId == previewDisplayId) refreshCameraDisplayRotation()
                 }
-                bindUseCases(preview)
             }
         }
+        manager.registerDisplayListener(displayRotationListener, Handler(Looper.getMainLooper()))
+        refreshCameraDisplayRotation()
+    }
+
+    override fun onPause() {
+        val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        displayRotationListener?.let { manager.unregisterDisplayListener(it) }
+        super.onPause()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshCameraDisplayRotation()
     }
 
     private fun switchCamera() {
