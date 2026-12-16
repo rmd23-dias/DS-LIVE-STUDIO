@@ -2891,6 +2891,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
                     liveMicrophoneSource = if (isLiveStreaming) mic else null
                     liveMixAudioSource = null
+                    liveDslAudioMixerSource = null
                 }
                 audioMixEnabled = false
                 updateAudioMixButton()
@@ -2916,6 +2917,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMicrophoneSource = if (isLiveStreaming) mic else null
             liveMixAudioSource = null
             lanAudioSource = null
+            liveDslAudioMixerSource = null
             audioMixEnabled = false
             if (wasInternalAudio && !screenCaptureEnabled) {
                 stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
@@ -3063,6 +3065,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 rtmpStream?.changeAudioSource(mix)
                 liveMicrophoneSource = null
                 liveMixAudioSource = mix
+                liveDslAudioMixerSource = null
             }
         } catch (e: Exception) {
             audioMixEnabled = false
@@ -3136,6 +3139,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             studioVideoSource = null
             liveMicrophoneSource = null
             liveMixAudioSource = null
+            liveDslAudioMixerSource = null
             status.text = "Gagal memulai LIVE: ${e.localizedMessage}"
             Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
         }
