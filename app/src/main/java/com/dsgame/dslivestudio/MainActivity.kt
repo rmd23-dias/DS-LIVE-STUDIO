@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                putExtra(ScreenCaptureService.EXTRA_AUDIO_ONLY, false)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             screenCaptureEnabled = true
@@ -285,6 +286,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                putExtra(ScreenCaptureService.EXTRA_AUDIO_ONLY, true)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             waitForAudioProjection(0)
@@ -2252,7 +2254,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun toggleScreenCapture() {
         if (screenCaptureEnabled) {
             stopScreenCapture()
-        } else if (ScreenCaptureService.activeProjection != null) {
+        } else if (ScreenCaptureService.activeProjection != null && ScreenCaptureService.activeProjectionHasVideo) {
             screenCaptureEnabled = true
             screenCapturePreview.visibility = View.VISIBLE
             previewView.visibility = View.GONE
@@ -2260,6 +2262,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             networkHandler.post(capturePreviewTicker)
             status.text = "Screen Capture aktif menggunakan izin yang sudah diberikan."
         } else {
+            if (ScreenCaptureService.activeProjection != null) {
+                if (audioMixEnabled) {
+                    try { rtmpStream?.changeAudioSource(MicrophoneSource()) } catch (_: Exception) { }
+                    audioMixEnabled = false
+                    liveMixAudioSource = null
+                    updateAudioMixButton()
+                }
+                stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+            }
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
         }
