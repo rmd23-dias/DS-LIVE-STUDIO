@@ -1709,9 +1709,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                                     if (decoded != null) {
                                         val metadataDegrees = image.imageInfo.rotationDegrees
                                         val matrix = android.graphics.Matrix().apply { postRotate(metadataDegrees.toFloat()) }
-                                        var oriented = if (metadataDegrees == 0) decoded else Bitmap.createBitmap(
-                                            decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                                        ).also { if (it !== decoded) decoded.recycle() } else decoded
+                                        var oriented: Bitmap = decoded
+                                        if (metadataDegrees != 0) {
+                                            val rotated = Bitmap.createBitmap(
+                                                decoded, 0, 0, decoded.width, decoded.height, matrix, true
+                                            )
+                                            if (rotated !== decoded) decoded.recycle()
+                                            oriented = rotated
+                                        }
                                         val wantsPortrait = cameraOutputOrientation == "PORTRAIT"
                                         val isPortrait = oriented.height > oriented.width
                                         val mustRotate = cameraOutputOrientation != "AUTO" && wantsPortrait != isPortrait
