@@ -633,6 +633,21 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         layoutRow.addView(makeButton("1 KAMERA") { setCameraLayout("SINGLE") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(1); marginEnd = dp(1) })
         layoutRow.addView(makeButton("ATUR CAM 2") { showRemotePreviewOptions() }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3) })
         controlsContainer.addView(layoutRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+        val cameraPresetScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        val cameraPresetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        cameraPresetRow.addView(makeButton("SHOT ARENA") { setCameraLayout("ARENA_ONLY") },
+            LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(5) })
+        cameraPresetRow.addView(makeButton("ARENA + PEMAIN") { setCameraLayout("ARENA_PLAYERS") },
+            LinearLayout.LayoutParams(dp(148), dp(38)).apply { marginEnd = dp(5) })
+        cameraPresetRow.addView(makeButton("SHOT HOST") { setCameraLayout("HOST_ONLY") },
+            LinearLayout.LayoutParams(dp(112), dp(38)))
+        cameraPresetScroll.addView(cameraPresetRow)
+        controlsContainer.addView(cameraPresetScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+        ))
         val footer = TextView(this).apply {
             text = "Geser elemen dengan jari • Rekaman komposit 720p"
             textSize = 10f
@@ -940,11 +955,39 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         remotePreview3.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.BOTTOM or Gravity.END)
                     }
                 }
-                "SINGLE" -> {
+                "SINGLE", "ARENA_ONLY" -> {
                     previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     previewView.visibility = View.VISIBLE
                     remotePreview.visibility = View.GONE
                     remotePreview3.visibility = View.GONE
+                }
+                "ARENA_PLAYERS" -> {
+                    previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    previewView.visibility = View.VISIBLE
+                    remotePreview.layoutParams = FrameLayout.LayoutParams(
+                        (frameWidth * 0.28f).toInt().coerceAtLeast(dp(100)),
+                        (frameWidth * 0.28f * 9f / 16f).toInt().coerceAtLeast(dp(56)),
+                        Gravity.TOP or Gravity.END
+                    ).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                    remotePreview.visibility = if (isRemoteCameraReady(2)) View.VISIBLE else View.GONE
+                    remotePreview3.visibility = View.GONE
+                }
+                "HOST_ONLY" -> {
+                    if (!isRemoteCameraReady(3)) {
+                        previewView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        previewView.visibility = View.VISIBLE
+                        remotePreview.visibility = View.GONE
+                        remotePreview3.visibility = View.GONE
+                        status.text = "SHOT HOST belum siap • sambungkan CAMERA 3 terlebih dahulu."
+                        return@post
+                    }
+                    remotePreview3.layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER
+                    )
+                    remotePreview3.scaleType = ImageView.ScaleType.CENTER_CROP
+                    remotePreview3.visibility = View.VISIBLE
+                    previewView.visibility = View.GONE
+                    remotePreview.visibility = View.GONE
                 }
                 "REMOTE_SINGLE" -> {
                     val chosen = if (isRemoteCameraReady(2)) remotePreview else remotePreview3
@@ -966,9 +1009,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
             }
         }
+        if (mode == "HOST_ONLY" && !isRemoteCameraReady(3)) return
         status.text = when (mode) {
             "SPLIT" -> "Multi-camera • Fold3 + kamera tambahan sesuai koneksi."
-            "SINGLE" -> "Layout satu kamera."
+            "SINGLE", "ARENA_ONLY" -> "SHOT ARENA • kamera utama terkunci pada kamera Fold3."
+            "ARENA_PLAYERS" -> if (isRemoteCameraReady(2)) "SHOT ARENA + PEMAIN • kamera pemain tampil sebagai PIP." else "Kamera pemain belum siap • sambungkan CAMERA 2."
+            "HOST_ONLY" -> "SHOT HOST • kamera host layar penuh, tanpa PIP pemain."
             "REMOTE_SINGLE" -> if (isRemoteCameraReady(2) || isRemoteCameraReady(3)) "Kamera remote utama • Fold3 sebagai PIP." else "Kamera remote belum terhubung."
             else -> "HOST utama • kamera remote tampil sebagai PIP bila terhubung."
         }
