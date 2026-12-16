@@ -1216,11 +1216,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             applySceneAudio(scene)
             val selected = if (scene == "VS PLAYER") "VS" else scene
             when (selected) {
-                "HOST" -> setCameraLayout("PIP")
-                "ARENA" -> {
-                    if (remoteActive) setCameraLayout("REMOTE_SINGLE")
-                    else status.text = "Camera arena belum terhubung. Sambungkan CAMERA 2 terlebih dahulu."
-                }
+                "HOST" -> setCameraLayout("HOST_ONLY")
+                "ARENA" -> setCameraLayout("ARENA_ONLY")
                 "VS" -> {
                     setCameraLayout("SINGLE")
                     sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
