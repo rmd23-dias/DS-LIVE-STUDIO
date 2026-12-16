@@ -2809,7 +2809,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setTitle("INPUT AUDIO")
             .setMessage(
                 "Pilih sumber audio siaran. Mode otomatis: MULAI/persiapan memakai audio internal + mikrofon jika izin tersedia; HOST, MATCH, ARENA dan ISTIRAHAT memakai mikrofon saja. Saat ISTIRAHAT, audio internal dimatikan tetapi mikrofon host tetap aktif.\n\n" +
-                "MIC REMOTE: HP kamera dapat mengirim mikrofon lewat Wi-Fi pada port 8766, terpisah dari video JPEG port 8765. IP HP studio: ${localIpv4Address() ?: "tidak ditemukan"}. Pilih MIC HP REMOTE di sini pada HP studio, mulai LIVE, lalu tekan KIRIM MIC HP KE STUDIO pada HP kamera. Kedua HP harus satu Wi-Fi."
+                "MIC REMOTE + MIXER: mikrofon HP kamera masuk lewat Wi-Fi port 8766, terpisah dari video JPEG port 8765. Jika izin audio internal sudah aktif, mixer dapat menggabungkan mic remote dengan musik/audio internal. Pada scene MULAI audio internal aktif; saat ISTIRAHAT audio internal dimatikan sementara mic remote tetap hidup. Level tiap sumber dapat diatur melalui MIXER AUDIO • LEVEL. IP HP studio: ${localIpv4Address() ?: "tidak ditemukan"}. Pilih MIC HP REMOTE di HP studio, mulai LIVE, lalu tekan KIRIM MIC HP KE STUDIO di HP kamera. Kedua HP harus satu Wi-Fi."
             )
             .setSingleChoiceItems(options, selected) { dialog, which ->
                 when (which) {
