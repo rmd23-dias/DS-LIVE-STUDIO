@@ -259,6 +259,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var cameraOutputOrientation = "AUTO"
     private var displayRotationListener: DisplayManager.DisplayListener? = null
     private val overlayViews = mutableListOf<View>()
+    private val marqueeAnimators = mutableMapOf<TextView, ObjectAnimator>()
     private var imageSizeDp = 112
     private var cameraLayoutMode = "PIP"
     private var remotePreviewWidthPercent = 30
@@ -795,17 +796,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (frameWidth <= 0 || textWidth <= 0) return@post
             // Animate the actual View property so the same position is used by
             // both the on-screen preview and the compositor's manual draw pass.
+            marqueeAnimators.remove(view)?.cancel()
             view.clearAnimation()
             view.animate().cancel()
             view.translationX = frameWidth.toFloat()
             val distance = frameWidth + textWidth
-            ObjectAnimator.ofFloat(view, "translationX", frameWidth.toFloat(), -textWidth.toFloat()).apply {
+            val animator = ObjectAnimator.ofFloat(view, "translationX", frameWidth.toFloat(), -textWidth.toFloat()).apply {
                 duration = (distance * 18L).coerceIn(7000L, 18000L)
                 repeatCount = Animation.INFINITE
                 repeatMode = Animation.RESTART
                 interpolator = android.view.animation.LinearInterpolator()
-                start()
             }
+            marqueeAnimators[view] = animator
+            animator.start()
         }
     }
 
@@ -1177,6 +1180,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun removeOverlay(view: View) {
         if (view === sceneOverlay) return
+        marqueeAnimators.remove(view)?.cancel()
         view.clearAnimation()
         previewFrame.removeView(view)
         overlayViews.remove(view)
@@ -1625,6 +1629,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (scene == null) return
         try {
             overlayViews.toList().filter { it !== sceneOverlay }.forEach { view ->
+                (view as? TextView)?.let { marqueeAnimators.remove(it)?.cancel() }
                 view.clearAnimation()
                 previewFrame.removeView(view)
             }
