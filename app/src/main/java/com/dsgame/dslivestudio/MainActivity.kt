@@ -1240,32 +1240,60 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val labels = matches.map { match ->
             "${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: "Player 2"} • ${match.eventName} • ${match.state}"
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("PILIH PERTANDINGAN")
+        AlertDialog.Builder(this).setTitle("DAFTAR MATCH • pilih untuk tindakan")
             .setItems(labels) { _, index ->
                 val match = matches[index]
-                val a = players[match.playerAId]
-                val b = players[match.playerBId]
-                sceneGraphics.teamA = a?.name ?: "PLAYER 1"
-                sceneGraphics.teamB = b?.name ?: "PLAYER 2"
-                sceneGraphics.headline = match.eventName
-                playerAUri = a?.photoUri?.let { Uri.parse(it) }
-                playerBUri = b?.photoUri?.let { Uri.parse(it) }
-                sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
-                sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
-                sceneGraphics.scoreA = 0
-                sceneGraphics.scoreB = 0
-                persistMatchScores()
-                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
-                    .putString("scene_team_a", sceneGraphics.teamA)
-                    .putString("scene_team_b", sceneGraphics.teamB)
-                    .putString("scene_headline", sceneGraphics.headline)
-                    .putString("player_a_photo", playerAUri?.toString())
-                    .putString("player_b_photo", playerBUri?.toString()).apply()
-                selectedMatchId = match.id
-                playerMatchLibrary.setMatchState(match.id, "SELECTED")
-                applyScene("VS PLAYER")
-                status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
-            }.setNegativeButton("TUTUP", null).show()
+                val actions = arrayOf("PILIH / TAMPILKAN MATCH", "HAPUS MATCH INI")
+                AlertDialog.Builder(this).setTitle(labels[index])
+                    .setItems(actions) { _, action ->
+                        if (action == 1) {
+                            AlertDialog.Builder(this).setTitle("HAPUS PERTANDINGAN?")
+                                .setMessage("Data pertandingan ini akan dihapus. Profil pemain tetap tersimpan.")
+                                .setNegativeButton("BATAL", null)
+                                .setPositiveButton("HAPUS") { _, _ ->
+                                    playerMatchLibrary.deleteMatch(match.id)
+                                    if (selectedMatchId == match.id) selectedMatchId = null
+                                    Toast.makeText(this, "Pertandingan dihapus.", Toast.LENGTH_SHORT).show()
+                                    showSavedMatchPicker()
+                                }.show()
+                        } else {
+                            val a = players[match.playerAId]
+                            val b = players[match.playerBId]
+                            sceneGraphics.teamA = a?.name ?: "PLAYER 1"
+                            sceneGraphics.teamB = b?.name ?: "PLAYER 2"
+                            sceneGraphics.headline = match.eventName
+                            playerAUri = a?.photoUri?.let { Uri.parse(it) }
+                            playerBUri = b?.photoUri?.let { Uri.parse(it) }
+                            sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                            sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                            sceneGraphics.scoreA = 0
+                            sceneGraphics.scoreB = 0
+                            persistMatchScores()
+                            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                                .putString("scene_team_a", sceneGraphics.teamA)
+                                .putString("scene_team_b", sceneGraphics.teamB)
+                                .putString("scene_headline", sceneGraphics.headline)
+                                .putString("player_a_photo", playerAUri?.toString())
+                                .putString("player_b_photo", playerBUri?.toString()).apply()
+                            selectedMatchId = match.id
+                            playerMatchLibrary.setMatchState(match.id, "SELECTED")
+                            applyScene("VS PLAYER")
+                            status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
+                        }
+                    }.setNegativeButton("KEMBALI", null).show()
+            }
+            .setNegativeButton("TUTUP", null)
+            .setNeutralButton("HAPUS SEMUA") { _, _ ->
+                AlertDialog.Builder(this).setTitle("HAPUS SEMUA MATCH?")
+                    .setMessage("Semua jadwal pertandingan akan dihapus. Profil pemain tidak ikut terhapus.")
+                    .setNegativeButton("BATAL", null)
+                    .setPositiveButton("HAPUS SEMUA") { _, _ ->
+                        playerMatchLibrary.deleteAllMatches()
+                        selectedMatchId = null
+                        Toast.makeText(this, "Semua daftar pertandingan dihapus.", Toast.LENGTH_SHORT).show()
+                        status.text = "Daftar pertandingan dikosongkan • profil pemain tetap aman."
+                    }.show()
+            }.show()
     }
 
     private fun hidePlayerOverlay() {
