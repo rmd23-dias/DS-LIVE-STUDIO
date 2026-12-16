@@ -429,6 +429,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(230)
         ))
 
+        // Keep the camera preview in its own fixed region. All studio controls
+        // live in a separate scrollable panel below it, so they never cover camera.
+        val controlsScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            clipToPadding = false
+        }
+        val controlsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        controlsScroll.addView(controlsContainer, android.widget.ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
         val sceneScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, dp(5), 0, dp(5))
@@ -467,7 +483,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         sceneRow.addView(makeButton("TRANSISI") { chooseSceneTransition() },
             LinearLayout.LayoutParams(dp(96), dp(38)).apply { marginStart = dp(6) })
         sceneScroll.addView(sceneRow)
-        root.addView(sceneScroll, LinearLayout.LayoutParams(
+        controlsContainer.addView(sceneScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
 
@@ -495,7 +511,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         matchControlRow.addView(makeButton("PERTANDINGAN BERIKUTNYA") { startNextMatch() },
             LinearLayout.LayoutParams(dp(210), dp(40)))
         matchControlScroll.addView(matchControlRow)
-        root.addView(matchControlScroll, LinearLayout.LayoutParams(
+        controlsContainer.addView(matchControlScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
         ))
 
@@ -527,7 +543,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         toolsRow.addView(makeButton("HAPUS TERAKHIR") { removeLastOverlay() },
             LinearLayout.LayoutParams(dp(132), dp(42)))
         toolsScroll.addView(toolsRow)
-        root.addView(toolsScroll, LinearLayout.LayoutParams(
+        controlsContainer.addView(toolsScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
 
@@ -538,13 +554,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setTextColor(0xFF9DB5D1.toInt())
             setPadding(dp(3), dp(5), dp(3), dp(5))
         }
-        root.addView(status)
+        controlsContainer.addView(status)
         val cameraRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         cameraRow.addView(makeButton("CAMERA 1") { stopRemoteCamera(); status.text = "Camera 1 • kamera HP utama" }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         cameraRow.addView(makeButton("CAMERA 2") { connectRemoteCamera(2) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         cameraRow.addView(makeButton("CAMERA 3") { connectRemoteCamera(3) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         cameraRow.addView(makeButton("CEK KAMERA") { showCameraReadiness() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-        root.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
+        controlsContainer.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -556,30 +572,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(0, dp(48), 0.85f).apply { marginStart = dp(2); marginEnd = dp(2) })
         controls.addView(makeButton("REKAM") { toggleRecording() },
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4) })
-        root.addView(controls, LinearLayout.LayoutParams(
+        controlsContainer.addView(controls, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
         ))
         companionRecordButton = makeButton("REKAM CAMERA HP • NONAKTIF") { toggleCompanionRecording() }
         companionRecordButton.isEnabled = false
-        root.addView(companionRecordButton, LinearLayout.LayoutParams(
+        controlsContainer.addView(companionRecordButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
         ).apply { topMargin = dp(4) })
         val liveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         liveButton = makeButton("PENGATURAN LIVE / MULAI") { showLiveSettings() }
         liveRow.addView(liveButton, LinearLayout.LayoutParams(0, dp(42), 1f))
-        root.addView(liveRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        controlsContainer.addView(liveRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         val qualityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         qualityButton = makeButton("KUALITAS: " + if (recordingHeight == 1080) "1080p" else "720p") {
             showRecordingQualityOptions()
         }
         qualityRow.addView(qualityButton, LinearLayout.LayoutParams(0, dp(36), 1f))
-        root.addView(qualityRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+        controlsContainer.addView(qualityRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val layoutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         layoutRow.addView(makeButton("PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
         layoutRow.addView(makeButton("SPLIT") { setCameraLayout("SPLIT") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(1); marginEnd = dp(1) })
         layoutRow.addView(makeButton("1 KAMERA") { setCameraLayout("SINGLE") }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(1); marginEnd = dp(1) })
         layoutRow.addView(makeButton("ATUR CAM 2") { showRemotePreviewOptions() }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3) })
-        root.addView(layoutRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+        controlsContainer.addView(layoutRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
         val footer = TextView(this).apply {
             text = "Geser elemen dengan jari • Rekaman komposit 720p"
             textSize = 10f
@@ -588,7 +604,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setPadding(dp(2), dp(5), dp(2), dp(2))
             maxLines = 1
         }
-        root.addView(footer)
+        controlsContainer.addView(footer)
+        root.addView(controlsScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         setContentView(root)
     }
 
