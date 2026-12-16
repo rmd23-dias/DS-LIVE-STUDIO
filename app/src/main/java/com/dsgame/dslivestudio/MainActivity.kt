@@ -596,6 +596,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         cameraRow.addView(makeButton("CEK KAMERA") { showCameraReadiness() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         controlsContainer.addView(makeButton("ORIENTASI KAMERA: " + cameraOrientationLabel()) { showCameraOrientationOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(4) })
         controlsContainer.addView(cameraRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
+        controlsContainer.addView(makeButton("PENGATURAN PERAN KAMERA") { showCameraRoleSettings() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(4) })
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -939,7 +941,113 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
 
+    private fun showCameraRoleSettings() {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val locked = prefs.getBoolean("camera_roles_locked", false)
+        val arena = prefs.getString("camera_role_arena", "FOLD3") ?: "FOLD3"
+        val host = prefs.getString("camera_role_host", "CAM3") ?: "CAM3"
+        val player = prefs.getString("camera_role_player", "CAM2") ?: "CAM2"
+        val sources = arrayOf("FOLD3", "CAM2", "CAM3")
+        val labels = arrayOf("Fold3 / Kamera utama", "Kamera remote 2", "Kamera remote 3")
+        val current = arrayOf(arena, host, player)
+        val roles = arrayOf("ARENA", "HOST", "PEMAIN")
+        val roleKeys = arrayOf("camera_role_arena", "camera_role_host", "camera_role_player")
+        val items = arrayOf(
+            "ARENA: ${labels[sources.indexOf(arena).coerceAtLeast(0)]}",
+            "HOST: ${labels[sources.indexOf(host).coerceAtLeast(0)]}",
+            "PEMAIN: ${labels[sources.indexOf(player).coerceAtLeast(0)]}",
+            if (locked) "BUKA KUNCI PENGATURAN" else "KUNCI PENGATURAN"
+        )
+        AlertDialog.Builder(this).setTitle("PENGATURAN PERAN KAMERA")
+            .setMessage(if (locked) "Pengaturan terkunci. Buka kunci untuk mengubah sumber kamera." else "Pilih sumber untuk setiap peran sebelum LIVE.")
+            .setItems(items) { _, which ->
+                if (which == 3) {
+                    prefs.edit().putBoolean("camera_roles_locked", !locked).apply()
+                    Toast.makeText(this, if (locked) "Pengaturan kamera dibuka." else "Pengaturan kamera dikunci.", Toast.LENGTH_SHORT).show()
+                    showCameraRoleSettings()
+                } else if (locked) {
+                    Toast.makeText(this, "Buka kunci pengaturan terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle("Pilih kamera untuk ${roles[which]}")
+                        .setItems(labels) { _, selected ->
+                            prefs.edit().putString(roleKeys[which], sources[selected]).apply()
+                            Toast.makeText(this, "${roles[which]} menggunakan ${labels[selected]}.", Toast.LENGTH_SHORT).show()
+                            showCameraRoleSettings()
+                        }.setNegativeButton("BATAL", null).show()
+                }
+            }.setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun cameraRoleSource(role: String): String {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val defaultSource = when (role) {
+            "ARENA" -> "FOLD3"
+            "HOST" -> "CAM3"
+            else -> "CAM2"
+        }
+        return prefs.getString("camera_role_${role.lowercase(Locale.US)}", defaultSource) ?: defaultSource
+    }
+
+    private fun cameraSourceReady(source: String): Boolean = when (source) {
+        "FOLD3" -> cameraProvider != null
+        "CAM2" -> isRemoteCameraReady(2)
+        "CAM3" -> isRemoteCameraReady(3)
+        else -> false
+    }
+
+    private fun cameraSourceView(source: String): View? = when (source) {
+        "FOLD3" -> previewView
+        "CAM2" -> remotePreview
+        "CAM3" -> remotePreview3
+        else -> null
+    }
+
+    private fun applyConfiguredCameraScene(mode: String) {
+        val fullRole = if (mode == "HOST_ONLY") "HOST" else "ARENA"
+        val fullSource = cameraRoleSource(fullRole)
+        val pipSource = if (mode == "ARENA_PLAYERS") cameraRoleSource("PEMAIN") else null
+        if (!cameraSourceReady(fullSource)) {
+            status.text = "Sumber kamera $fullRole belum siap: $fullSource. Periksa koneksi kamera."
+            showCameraReadiness()
+            return
+        }
+        if (pipSource != null && !cameraSourceReady(pipSource)) {
+            status.text = "Sumber kamera PEMAIN belum siap: $pipSource."
+            showCameraReadiness()
+            return
+        }
+        previewFrame.post {
+            listOf(previewView, remotePreview, remotePreview3).forEach { it.visibility = View.GONE }
+            val mainView = cameraSourceView(fullSource) ?: return@post
+            mainView.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER
+            )
+            if (mainView is ImageView) mainView.scaleType = ImageView.ScaleType.CENTER_CROP
+            mainView.visibility = View.VISIBLE
+            if (pipSource != null && pipSource != fullSource) {
+                val pipView = cameraSourceView(pipSource) ?: return@post
+                val w = (previewFrame.width * 0.28f).toInt().coerceAtLeast(dp(100))
+                pipView.layoutParams = FrameLayout.LayoutParams(w, (w * 9f / 16f).toInt(), Gravity.TOP or Gravity.END)
+                    .apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                if (pipView is ImageView) pipView.scaleType = ImageView.ScaleType.CENTER_CROP
+                pipView.visibility = View.VISIBLE
+                pipView.bringToFront()
+            }
+            if (::sceneOverlay.isInitialized) sceneOverlay.bringToFront()
+            status.text = when (mode) {
+                "HOST_ONLY" -> "SHOT HOST • sumber: $fullSource"
+                "ARENA_PLAYERS" -> "SHOT ARENA + PEMAIN • arena: $fullSource • pemain: $pipSource"
+                else -> "SHOT ARENA • sumber: $fullSource"
+            }
+        }
+    }
+
     private fun setCameraLayout(mode: String) {
+        if (mode == "ARENA_ONLY" || mode == "ARENA_PLAYERS" || mode == "HOST_ONLY") {
+            cameraLayoutMode = mode
+            applyConfiguredCameraScene(mode)
+            return
+        }
         cameraLayoutMode = mode
         previewFrame.post {
             val frameWidth = previewFrame.width
