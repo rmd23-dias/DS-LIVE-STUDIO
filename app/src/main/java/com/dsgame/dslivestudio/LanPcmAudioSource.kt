@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Protocol: "DSA1" handshake, followed by repeated [4-byte length][PCM16 bytes] packets.
  */
 class LanPcmAudioSource(
-    private val port: Int = 8766
+    private val port: Int = 8766,
+    private val onConnectionChanged: (Boolean) -> Unit = {}
 ) : AudioSource() {
     private val running = AtomicBoolean(false)
     @Volatile private var server: ServerSocket? = null
@@ -52,6 +53,7 @@ class LanPcmAudioSource(
                             client = null
                             continue
                         }
+                        onConnectionChanged(true)
                         while (running.get() && !incoming.isClosed) {
                             val size = try { input.readInt() } catch (_: Exception) { break }
                             if (size !in 2..8192 || size % 2 != 0) break
@@ -78,6 +80,7 @@ class LanPcmAudioSource(
                     } finally {
                         try { incoming?.close() } catch (_: Exception) { }
                         if (client === incoming) client = null
+                        onConnectionChanged(false)
                     }
                 }
             } catch (_: Exception) {
