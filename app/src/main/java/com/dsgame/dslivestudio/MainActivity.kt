@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var liveMicrophoneSource: MicrophoneSource? = null
     private var liveMixAudioSource: MixAudioSource? = null
     private var lanAudioSource: LanPcmAudioSource? = null
+    private var liveDslAudioMixerSource: DSLiveAudioMixerSource? = null
     private var lanAudioSender: LanAudioSender? = null
     private var remoteAudioSelected = false
     private lateinit var remoteAudioButton: Button
@@ -2799,6 +2800,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun applySceneAudio(scene: String) {
+        if (remoteAudioSelected) {
+            liveDslAudioMixerSource?.internalVolume = if (scene == "MULAI") 1.0f else 0.0f
+            if (isLiveStreaming) status.text = if (scene == "MULAI") "AUDIO MIXER • musik/internal + MIC REMOTE" else "AUDIO MIXER • MIC REMOTE tetap aktif, musik/internal OFF"
+            return
+        }
         if (!audioSceneAuto) return
         val needsInternalAudio = scene == "MULAI"
         if (!needsInternalAudio && remoteAudioSelected) {
@@ -2873,19 +2879,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun activateRemoteAudio() {
         try {
             val wasInternalAudio = audioMixEnabled
-            val source = LanPcmAudioSource(8766) { connected ->
-                runOnUiThread {
-                    status.text = if (connected) "MIC REMOTE TERHUBUNG • audio masuk dari HP kamera"
-                    else if (remoteAudioSelected && isLiveStreaming) "MIC REMOTE MENUNGGU • koneksi audio belum ada / terputus"
-                    else status.text
-                }
+            val projection = ScreenCaptureService.activeProjection
+            val source = DSLiveAudioMixerSource(projection).apply {
+                localMicVolume = 0f
+                internalVolume = if (activeSceneName == "MULAI") 1.0f else 0.0f
+                remoteMicVolume = if (microphoneMuted) 0f else 1.0f
             }
-            if (microphoneMuted) source.mute()
             if (isLiveStreaming) rtmpStream?.changeAudioSource(source)
-            lanAudioSource = source
+            liveDslAudioMixerSource = source
+            lanAudioSource = null
             liveMicrophoneSource = null
             liveMixAudioSource = null
-            audioMixEnabled = false
+            audioMixEnabled = projection != null
             if (wasInternalAudio && !screenCaptureEnabled) {
                 stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
                 ScreenCaptureFrames.clear()
@@ -3038,7 +3043,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 MixAudioSource(projection).apply { microphoneVolume = if (microphoneMuted) 0f else 1.5f }
             } else null
             val selectedAudio: AudioSource = when {
-                remoteAudioSelected -> LanPcmAudioSource(8766).also { lanAudioSource = it }
+                remoteAudioSelected -> DSLiveAudioMixerSource(ScreenCaptureService.activeProjection).apply {
+                    localMicVolume = 0f
+                    internalVolume = if (activeSceneName == "MULAI") 1.0f else 0.0f
+                    remoteMicVolume = if (microphoneMuted) 0f else 1.0f
+                }.also { liveDslAudioMixerSource = it }
                 mixSource != null -> mixSource
                 else -> MicrophoneSource()
             }
@@ -3051,6 +3060,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMicrophoneSource = micSource
             liveMixAudioSource = mixSource
             if (selectedAudio is LanPcmAudioSource) lanAudioSource = selectedAudio
+            if (selectedAudio !is DSLiveAudioMixerSource) liveDslAudioMixerSource = null
             rtmpStream = stream
             isLiveStreaming = true
             stream.startStream(endpoint)
@@ -3079,6 +3089,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         liveMicrophoneSource = null
         liveMixAudioSource = null
         lanAudioSource = null
+        liveDslAudioMixerSource = null
         liveButton.text = "PENGATURAN LIVE / MULAI"
         status.text = "Siaran LIVE dihentikan."
     }
@@ -3098,10 +3109,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMicrophoneSource?.mute()
             liveMixAudioSource?.microphoneVolume = 0f
             lanAudioSource?.mute()
+            liveDslAudioMixerSource?.remoteMicVolume = 0f
         } else {
             liveMicrophoneSource?.unMute()
             liveMixAudioSource?.microphoneVolume = 1.5f
             lanAudioSource?.unMute()
+            liveDslAudioMixerSource?.remoteMicVolume = 1.0f
         }
         microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
         status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
