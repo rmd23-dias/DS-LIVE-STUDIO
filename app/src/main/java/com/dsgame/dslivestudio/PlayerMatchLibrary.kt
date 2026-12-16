@@ -75,6 +75,14 @@ class PlayerMatchLibrary(context: Context) {
         saveMatches(matches().map { if (it.id == id) it.copy(state = state) else it })
     }
 
+    fun deleteMatch(id: String) {
+        saveMatches(matches().filterNot { it.id == id })
+    }
+
+    fun deleteAllMatches() {
+        saveMatches(emptyList())
+    }
+
     private fun savePlayers(items: List<StudioPlayer>) {
         val array = JSONArray()
         items.forEach { p ->
