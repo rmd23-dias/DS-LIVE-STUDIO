@@ -11,8 +11,8 @@ android {
         applicationId = "com.dsgame.dslivestudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.7.6"
+        versionCode = 23
+        versionName = "0.7.7"
     }
 
     compileOptions {
