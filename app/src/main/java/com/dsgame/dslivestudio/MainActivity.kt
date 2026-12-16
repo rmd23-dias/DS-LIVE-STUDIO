@@ -2294,7 +2294,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     stopVideoSource()
                 }
             }
-            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, width: Int, height: Int) = Unit
+            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                applyVideoTransform()
+            }
             override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
                 videoSurface?.release()
                 videoSurface = null
@@ -2338,12 +2340,29 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val videoW = player.videoWidth.toFloat()
         val videoH = player.videoHeight.toFloat()
         if (vw <= 0f || vh <= 0f || videoW <= 0f || videoH <= 0f) return
-        val scale = if (videoFitMode == "CROP") maxOf(vw / videoW, vh / videoH) else minOf(vw / videoW, vh / videoH)
-        val dx = (vw - videoW * scale) / 2f
-        val dy = (vh - videoH * scale) / 2f
+        val sourceAspect = videoW / videoH
+        val viewAspect = vw / vh
+        val scaleX: Float
+        val scaleY: Float
+        if (videoFitMode == "FIT") {
+            if (sourceAspect > viewAspect) {
+                scaleX = 1f
+                scaleY = viewAspect / sourceAspect
+            } else {
+                scaleX = sourceAspect / viewAspect
+                scaleY = 1f
+            }
+        } else {
+            if (sourceAspect > viewAspect) {
+                scaleX = sourceAspect / viewAspect
+                scaleY = 1f
+            } else {
+                scaleX = 1f
+                scaleY = viewAspect / sourceAspect
+            }
+        }
         val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(dx, dy)
+            setScale(scaleX, scaleY, vw / 2f, vh / 2f)
         }
         texture.setTransform(matrix)
     }
