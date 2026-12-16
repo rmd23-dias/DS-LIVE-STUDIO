@@ -2774,8 +2774,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         remoteAudioSelected = false
                         getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
                             .putBoolean("audio_scene_auto", false).putBoolean("remote_audio_selected", false).apply()
-                        setLiveAudioInternal(false)
-                        if (isLiveStreaming) switchToLocalMicrophone()
+                        if (isLiveStreaming) switchToLocalMicrophone() else setLiveAudioInternal(false)
                         status.text = "INPUT AUDIO: mikrofon HP studio"
                     }
                     2 -> {
@@ -2868,7 +2867,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun activateRemoteAudio() {
         try {
-            val source = LanPcmAudioSource(8766)
+            val source = LanPcmAudioSource(8766) { connected ->
+                runOnUiThread {
+                    status.text = if (connected) "MIC REMOTE TERHUBUNG • audio masuk dari HP kamera"
+                    else if (remoteAudioSelected && isLiveStreaming) "MIC REMOTE MENUNGGU • koneksi audio belum ada / terputus"
+                    else status.text
+                }
+            }
             if (microphoneMuted) source.mute()
             if (isLiveStreaming) rtmpStream?.changeAudioSource(source)
             lanAudioSource = source
@@ -2876,7 +2881,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMixAudioSource = null
             audioMixEnabled = false
             updateAudioMixButton()
-            status.text = "PENERIMA MIC REMOTE AKTIF • port 8766 • tunggu HP kamera mengirim audio"
+            status.text = if (isLiveStreaming) "PENERIMA MIC REMOTE AKTIF • port 8766 • menunggu HP kamera"
+                else "MIC REMOTE DIPILIH • penerima akan aktif saat LIVE dimulai"
         } catch (e: Exception) {
             status.text = "Gagal menyiapkan penerima audio remote: " + e.localizedMessage
         }
@@ -2930,12 +2936,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun toggleAudioMix() {
         if (audioMixEnabled) {
-            try { rtmpStream?.changeAudioSource(MicrophoneSource()) } catch (e: Exception) {
+            try {
+                val mic = MicrophoneSource()
+                if (microphoneMuted) mic.mute()
+                rtmpStream?.changeAudioSource(mic)
+                liveMicrophoneSource = if (isLiveStreaming) mic else null
+                liveMixAudioSource = null
+                lanAudioSource = null
+            } catch (e: Exception) {
                 Toast.makeText(this, "Gagal kembali ke mikrofon: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                 return
             }
             audioMixEnabled = false
-            liveMixAudioSource = null
             updateAudioMixButton()
             if (!screenCaptureEnabled) {
                 stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
@@ -2976,7 +2988,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             status.text = "Audio internal + mikrofon aktif. Suara aplikasi studio sendiri tidak ditargetkan oleh capture internal Android."
             if (isLiveStreaming) {
                 val mix = MixAudioSource(projection)
-                mix.microphoneVolume = 1.5f
+                mix.microphoneVolume = if (microphoneMuted) 0f else 1.5f
                 rtmpStream?.changeAudioSource(mix)
                 liveMicrophoneSource = null
                 liveMixAudioSource = mix
@@ -3013,7 +3025,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val mixSource = if (audioMixEnabled) {
                 val projection = ScreenCaptureService.activeProjection
                     ?: throw IllegalStateException("Izin Screen Capture audio belum aktif. Tekan AUDIO: MIC SAJA lalu aktifkan AUDIO INTERNAL + MIC.")
-                MixAudioSource(projection).apply { microphoneVolume = 1.5f }
+                MixAudioSource(projection).apply { microphoneVolume = if (microphoneMuted) 0f else 1.5f }
             } else null
             val selectedAudio: AudioSource = when {
                 remoteAudioSelected -> LanPcmAudioSource(8766).also { lanAudioSource = it }
@@ -3074,11 +3086,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         compositorRecorder?.setMicrophoneMuted(microphoneMuted)
         if (microphoneMuted) {
             liveMicrophoneSource?.mute()
-            liveMixAudioSource?.mute()
+            liveMixAudioSource?.microphoneVolume = 0f
             lanAudioSource?.mute()
         } else {
             liveMicrophoneSource?.unMute()
-            liveMixAudioSource?.unMute()
+            liveMixAudioSource?.microphoneVolume = 1.5f
             lanAudioSource?.unMute()
         }
         microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
