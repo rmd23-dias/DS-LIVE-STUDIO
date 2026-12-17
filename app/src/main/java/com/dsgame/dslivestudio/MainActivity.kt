@@ -745,16 +745,20 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     downX = event.rawX
                     downY = event.rawY
                     downAt = event.eventTime
-                    startLeft = v.left
-                    startTop = v.top
+                    startLeft = params.leftMargin
+                    startTop = params.topMargin
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downX).toInt()
                     val dy = (event.rawY - downY).toInt()
                     params.gravity = Gravity.TOP or Gravity.START
-                    params.leftMargin = (startLeft + dx).coerceIn(0, (previewFrame.width - v.width).coerceAtLeast(0))
-                    params.topMargin = (startTop + dy).coerceIn(0, (previewFrame.height - v.height).coerceAtLeast(0))
+                    val maxLeft = (previewFrame.width - v.width).coerceAtLeast(0)
+                    val maxTop = (previewFrame.height - v.height).coerceAtLeast(0)
+                    params.leftMargin = (startLeft + dx).coerceIn(0, maxLeft)
+                    params.topMargin = (startTop + dy).coerceIn(0, maxTop)
+                    params.rightMargin = 0
+                    params.bottomMargin = 0
                     v.layoutParams = params
                     true
                 }
