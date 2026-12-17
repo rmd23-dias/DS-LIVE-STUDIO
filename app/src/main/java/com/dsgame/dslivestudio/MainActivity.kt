@@ -1431,15 +1431,19 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     playAdPlaylistItem()
                     status.text = "PLAYLIST IKLAN AKTIF • ${adPlaylist.size} VIDEO"
                 }
-                scene == "MULAI" && openingVideoUri != null -> {
+                scene == "MULAI" && (openingVideoUri != null || openingVideo2Uri != null) -> {
+                    standbyImageView.visibility = View.GONE
                     sceneGraphics.visibility = View.GONE
                     sceneOverlay.visibility = View.GONE
-                    addVideoSource(openingVideoUri!!, loop = false, forceFullScreen = true) { applyScene("HOST") }
-                    status.text = "OPENING DS GAME AKTIF"
+                    playOpeningSequence(1)
+                    status.text = "OPENING DS GAME AKTIF • kamera disembunyikan"
                 }
                 else -> {
                     adPlaylistActive = false
                     if (videoTexture != null) stopVideoSource()
+                    standbySourceActive = false
+                    standbyImageView.visibility = View.GONE
+                    previewView.visibility = if (screenCaptureEnabled) View.GONE else View.VISIBLE
                     sceneGraphics.scene = selected
                     sceneGraphics.visibility = View.VISIBLE
                     sceneOverlay.visibility = View.GONE
@@ -2406,6 +2410,33 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
     }
 
+    private fun playOpeningSequence(slot: Int) {
+        val uri = when (slot) {
+            1 -> openingVideoUri ?: openingVideo2Uri
+            2 -> openingVideo2Uri
+            else -> null
+        }
+        if (uri == null) {
+            applyScene("HOST")
+            return
+        }
+        val nextSlot = if (slot == 1 && openingVideoUri != null && openingVideo2Uri != null) 2 else 3
+        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true) {
+            if (nextSlot == 2) playOpeningSequence(2) else applyScene("HOST")
+        }
+    }
+
+    private fun showLiveCameraSource() {
+        adPlaylistActive = false
+        if (videoTexture != null) stopVideoSource()
+        standbySourceActive = false
+        standbyImageView.visibility = View.GONE
+        sceneGraphics.visibility = View.GONE
+        sceneOverlay.visibility = View.GONE
+        previewView.visibility = if (screenCaptureEnabled) View.GONE else View.VISIBLE
+        status.text = "KAMERA LIVE AKTIF • tampilan standby dimatikan"
+    }
+
     private fun persistAdPlaylist() {
         val json = JSONArray()
         adPlaylist.forEach { json.put(it.toString()) }
@@ -2421,7 +2452,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (adPlaylistIndex >= adPlaylist.size) adPlaylistIndex = 0
         val uri = adPlaylist[adPlaylistIndex]
         status.text = "IKLAN ${adPlaylistIndex + 1}/${adPlaylist.size}"
-        addVideoSource(uri, loop = false, forceFullScreen = true) {
+        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true) {
             if (adPlaylistActive && adPlaylist.isNotEmpty()) {
                 adPlaylistIndex = (adPlaylistIndex + 1) % adPlaylist.size
                 playAdPlaylistItem()
@@ -2471,9 +2502,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setNegativeButton("TUTUP", null).show()
     }
 
-    private fun addVideoSource(uri: Uri, loop: Boolean = true, forceFullScreen: Boolean = true, onComplete: (() -> Unit)? = null) {
+    private fun addVideoSource(uri: Uri, loop: Boolean = true, forceFullScreen: Boolean = true, standby: Boolean = false, onComplete: (() -> Unit)? = null) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         stopVideoSource()
+        standbySourceActive = standby
+        standbyImageView.visibility = View.GONE
         videoForceFullScreen = forceFullScreen
         if (forceFullScreen) {
             videoLayoutMode = "FULL"
@@ -3323,7 +3356,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     remoteMicVolume = if (microphoneMuted) 0f else getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_remote_gain", 1f)
                 }.also { liveDslAudioMixerSource = it }
                 mixSource != null -> mixSource
-                else -> MicrophoneSource()
+                else -> MicrophoneSource().apply { if (microphoneMuted) mute() }
             }
             val micSource = selectedAudio as? MicrophoneSource
             val stream = RtmpStream(this, this, source, selectedAudio)
@@ -3384,15 +3417,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             liveMicrophoneSource?.mute()
             liveMixAudioSource?.microphoneVolume = 0f
             lanAudioSource?.mute()
-            liveDslAudioMixerSource?.remoteMicVolume = 0f
+            liveDslAudioMixerSource?.localMicVolume = 0f
         } else {
             liveMicrophoneSource?.unMute()
             liveMixAudioSource?.microphoneVolume = 1.5f
             lanAudioSource?.unMute()
-            liveDslAudioMixerSource?.remoteMicVolume = 1.0f
+            liveDslAudioMixerSource?.localMicVolume = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_local_gain", 0f)
         }
-        microphoneButton.text = if (microphoneMuted) "MIC: MUTE" else "MIC: ON"
-        status.text = if (microphoneMuted) "Mikrofon dibisukan • video tetap direkam" else "Mikrofon aktif • suara direkam"
+        microphoneButton.text = if (microphoneMuted) "MIC HP: MUTE" else "MIC HP: ON"
+        status.text = if (microphoneMuted) "Mikrofon HP studio dibisukan • audio video tetap berjalan"
+            else "Mikrofon HP studio aktif"
     }
 
     private fun toggleRecording() {
