@@ -186,7 +186,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.BLACK)
-                val cameraFrame = if (screenCaptureEnabled) {
+                val cameraFrame = if (standbySourceActive) {
+                    null
+                } else if (screenCaptureEnabled) {
                     lastCaptureDisplay?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
                 } else {
                     synchronized(cameraFrameLock) {
@@ -345,6 +347,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private val playerBImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> savePlayerPhoto(uri, false) }
     private var breakVideoUri: Uri? = null
     private var openingVideoUri: Uri? = null
+    private var openingVideo2Uri: Uri? = null
+    private var standbyImageUri: Uri? = null
+    private var standbySourceActive = false
+    private lateinit var standbyImageView: ImageView
     private val adPlaylist = mutableListOf<Uri>()
     private var adPlaylistIndex = 0
     private var adPlaylistActive = false
@@ -363,10 +369,40 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             openingVideoUri = uri
-            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
-                .putString("opening_video_uri", uri.toString()).apply()
-            status.text = "Video opening tersimpan. Tekan MULAI untuk memutarnya."
-            Toast.makeText(this, "Video opening berhasil dipilih", Toast.LENGTH_SHORT).show()
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("opening_video_uri", uri.toString()).apply()
+            status.text = "Opening 1 tersimpan."
+        }
+    }
+    private val openingVideo2Picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            openingVideo2Uri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("opening_video2_uri", uri.toString()).apply()
+            status.text = "Opening 2 tersimpan."
+        }
+    }
+    private val standbyImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            stopVideoSource()
+            standbyImageUri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("standby_image_uri", uri.toString()).apply()
+            standbyImageView.setImageURI(uri)
+            standbyImageView.visibility = View.VISIBLE
+            standbySourceActive = true
+            sceneGraphics.visibility = View.GONE
+            sceneOverlay.visibility = View.GONE
+            previewView.visibility = View.GONE
+            status.text = "TAMPILAN STANDBY GAMBAR AKTIF • kamera disembunyikan"
+        }
+    }
+    private val standbyVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            sceneGraphics.visibility = View.GONE
+            sceneOverlay.visibility = View.GONE
+            addVideoSource(uri, loop = true, forceFullScreen = true, standby = true)
+            status.text = "TAMPILAN STANDBY VIDEO AKTIF • kamera disembunyikan"
         }
     }
     private val breakVideoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -435,6 +471,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         previewFrame.addView(screenCapturePreview, 0, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        standbyImageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            contentDescription = "Tampilan standby siaran"
+        }
+        previewFrame.addView(standbyImageView, 1, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         remotePreview = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
@@ -474,6 +518,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         } catch (_: Exception) { }
         if (adPlaylist.isEmpty() && breakVideoUri != null) adPlaylist.add(breakVideoUri!!)
         openingVideoUri = studioPrefs.getString("opening_video_uri", null)?.let { Uri.parse(it) }
+        openingVideo2Uri = studioPrefs.getString("opening_video2_uri", null)?.let { Uri.parse(it) }
+        standbyImageUri = studioPrefs.getString("standby_image_uri", null)?.let { Uri.parse(it) }
         selectedVideoUri = studioPrefs.getString("selected_video_uri", null)?.let { Uri.parse(it) }
         videoVolume = studioPrefs.getFloat("video_volume", 0.85f).coerceIn(0f, 1f)
         videoFitMode = studioPrefs.getString("video_fit_mode", "FIT") ?: "FIT"
@@ -545,8 +591,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(112), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("SEMBUNYIKAN VS") { hidePlayerOverlay() },
             LinearLayout.LayoutParams(dp(120), dp(38)).apply { marginEnd = dp(6) })
-        sceneRow.addView(makeButton("VIDEO OPENING") { openingVideoPicker.launch(arrayOf("video/*")) },
-            LinearLayout.LayoutParams(dp(124), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("OPENING 1") { openingVideoPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(100), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("OPENING 2") { openingVideo2Picker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(100), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("STANDBY GAMBAR") { standbyImagePicker.launch(arrayOf("image/*")) },
+            LinearLayout.LayoutParams(dp(138), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("STANDBY VIDEO") { standbyVideoPicker.launch(arrayOf("video/*")) },
+            LinearLayout.LayoutParams(dp(132), dp(38)).apply { marginEnd = dp(6) })
+        sceneRow.addView(makeButton("TAMPILKAN KAMERA") { showLiveCameraSource() },
+            LinearLayout.LayoutParams(dp(144), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("TAMBAH IKLAN") { adPlaylistPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(116), dp(38)).apply { marginEnd = dp(6) })
         sceneRow.addView(makeButton("DAFTAR IKLAN") { showAdPlaylistDialog() },
