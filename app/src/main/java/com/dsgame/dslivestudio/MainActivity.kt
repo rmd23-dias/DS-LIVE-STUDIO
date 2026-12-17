@@ -2817,7 +2817,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "REKAM CAMERA HP" to { toggleCompanionRecording() }
         )
         val audioActions = listOf(
-            "MIC HP: " + if (microphoneMuted) "MUTE" else "ON" to { toggleMicrophoneMute() },
+            ("MIC HP: " + if (microphoneMuted) "MUTE" else "ON") to { toggleMicrophoneMute() },
             "INPUT AUDIO" to { showAudioInputSettings() },
             "MIXER AUDIO • LEVEL" to { showAudioMixerSettings() },
             "KIRIM MIC HP KE STUDIO" to { showRemoteAudioSenderDialog() },
