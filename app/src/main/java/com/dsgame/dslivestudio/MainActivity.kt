@@ -1494,6 +1494,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (playerA) sceneGraphics.scoreA = (sceneGraphics.scoreA + delta).coerceIn(0, 99)
         else sceneGraphics.scoreB = (sceneGraphics.scoreB + delta).coerceIn(0, 99)
         persistMatchScores()
+        selectedMatchId?.let { playerMatchLibrary.updateScore(it, sceneGraphics.scoreA, sceneGraphics.scoreB) }
         status.text = "SKOR ${sceneGraphics.teamA}: ${sceneGraphics.scoreA}  •  ${sceneGraphics.teamB}: ${sceneGraphics.scoreB}"
     }
 
@@ -1504,7 +1505,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setNegativeButton("LANJUT MATCH", null)
             .setPositiveButton("AKHIRI & TAMPILKAN HASIL") { _, _ ->
                 persistMatchScores()
-                selectedMatchId?.let { playerMatchLibrary.setMatchState(it, "COMPLETED") }
+                val matchId = selectedMatchId
+                val winnerId = matchId?.let { playerMatchLibrary.finishMatchAndAdvance(it, sceneGraphics.scoreA, sceneGraphics.scoreB) }
+                if (matchId != null && winnerId == null && sceneGraphics.scoreA == sceneGraphics.scoreB) {
+                    Toast.makeText(this, "Skor seri belum bisa menentukan pemenang. Ubah skor atau gunakan hasil seri manual.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 selectedMatchId = null
                 sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
                 sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
@@ -1515,7 +1521,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     else -> "HASIL SERI"
                 }
                 status.text = if (winner == "HASIL SERI") "PERTANDINGAN BERAKHIR • HASIL SERI"
-                    else "PEMENANG PERTANDINGAN: $winner"
+                    else "PEMENANG: $winner • skor & babak berikutnya tersimpan di DAFTAR MATCH"
             }.show()
     }
 
@@ -1744,6 +1750,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                                 .putString("player_a_photo", playerAUri?.toString())
                                 .putString("player_b_photo", playerBUri?.toString()).apply()
                             selectedMatchId = match.id
+                            sceneGraphics.scoreA = match.scoreA
+                            sceneGraphics.scoreB = match.scoreB
+                            persistMatchScores()
                             playerMatchLibrary.setMatchState(match.id, "SELECTED")
                             applyScene("VS PLAYER")
                             status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
