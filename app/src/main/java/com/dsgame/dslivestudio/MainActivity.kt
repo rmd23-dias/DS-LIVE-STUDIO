@@ -2884,6 +2884,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             quick.addView(makeButton(item.first, item.second), LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
         }
         center.addView(quick, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        val dexQuickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "LIVE / STOP" to { showLiveSettings() },
+            "MUSIC" to { showMusicControls() },
+            "MIC MUTE" to { toggleMicrophoneMute() },
+            "MATCH" to { applyScene("MATCH") },
+            "DEX TUTUP" to { dialog.dismiss() }
+        ).forEach { item ->
+            dexQuickActions.addView(makeButton(item.first, item.second), LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+        }
+        center.addView(dexQuickActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         workspace.addView(center)
         workspace.addView(addScrollPanel("SOURCES • GRAFIS • VIDEO", sideWidth, graphicsActions))
         workspace.addView(addScrollPanel("SOURCES • KAMERA • AUDIO • LIVE", sideWidth, cameraActions + audioActions))
