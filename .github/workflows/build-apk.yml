@@ -1,4 +1,4 @@
-name: Build DS LIVE STUDIO APK
+name: Build DS LIVE STUDIO and CAMERA APK
 on:
   push:
     branches: [ "main" ]
@@ -20,10 +20,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Build debug APK
+      - name: Build both debug APKs
         run: gradle --no-daemon assembleDebug :camera-app:assembleDebug
-      - name: Upload DS LIVE CAMERA APK\n        uses: actions/upload-artifact@v4\n        with:\n          name: DS-LIVE-CAMERA-debug\n          path: camera-app/build/outputs/apk/debug/camera-app-debug.apk\n      - name: Upload APK
+      - name: Upload DS LIVE CAMERA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DS-LIVE-CAMERA-debug
+          path: camera-app/build/outputs/apk/debug/camera-app-debug.apk
+          if-no-files-found: error
+      - name: Upload DS LIVE STUDIO APK
         uses: actions/upload-artifact@v4
         with:
           name: DS-LIVE-STUDIO-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
