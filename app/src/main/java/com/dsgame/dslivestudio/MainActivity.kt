@@ -2719,88 +2719,140 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             setBackgroundColor(0xFF080D18.toInt())
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        fun makePanel(title: String, width: Int): LinearLayout {
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply {
-                    setColor(0xFF151E2C.toInt())
-                    cornerRadius = dp(10).toFloat()
-                    setStroke(dp(1), 0xFF263D58.toInt())
-                }
+        val compactDex = resources.configuration.screenWidthDp < 1000
+        val sideWidth = if (compactDex) 190 else 245
+        fun makePanel(title: String): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0xFF151E2C.toInt())
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), 0xFF263D58.toInt())
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
+        fun addAction(panel: LinearLayout, label: String, action: () -> Unit) {
+            panel.addView(makeButton(label, action), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ).apply { bottomMargin = dp(5) })
+        }
+        fun addScrollPanel(title: String, width: Int, actions: List<Pair<String, () -> Unit>>): View {
+            val panel = makePanel(title)
+            actions.forEach { addAction(panel, it.first, it.second) }
+            return android.widget.ScrollView(this).apply {
+                isVerticalScrollBarEnabled = true
+                clipToPadding = false
                 layoutParams = LinearLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = dp(8) }
-                addView(TextView(this@MainActivity).apply {
-                    text = title
-                    textSize = 14f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
-                    setPadding(0, 0, 0, dp(10))
-                })
+                addView(panel, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
         }
-        val compactDex = resources.configuration.screenWidthDp < 1000
-        val sources = makePanel("SCENES & SOURCES", if (compactDex) 150 else 190)
-        val sourceActions = listOf<Pair<String, () -> Unit>>(
-            Pair("MULAI") { applyScene("MULAI") },
-            Pair("MATCH") { applyScene("MATCH") },
-            Pair("ISTIRAHAT") { applyScene("ISTIRAHAT") },
-            Pair("HASIL") { applyScene("HASIL") },
-            Pair("EDIT INFO SCENE") { editSceneDetails() },
-            Pair("P1 +1") { adjustMatchScore(true, 1) },
-            Pair("P1 -1") { adjustMatchScore(true, -1) },
-            Pair("P2 +1") { adjustMatchScore(false, 1) },
-            Pair("P2 -1") { adjustMatchScore(false, -1) },
-            Pair("AKHIRI PERTANDINGAN") { confirmEndMatch() },
-            Pair("KEMBALI KE MATCH") { returnToMatch() },
-            Pair("PERTANDINGAN BERIKUTNYA") { startNextMatch() },
-            Pair("+ VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
-            Pair("TANGKAP LAYAR") { toggleScreenCapture() },
-            Pair("CROP AREA") { showCaptureCropDialog() },
-            Pair("+ LOGO / GAMBAR") { imagePicker.launch(arrayOf("image/*")) },
-            Pair("+ TEKS") { promptAddText(false) },
-            Pair("RUNNING TEXT") { promptAddText(true) }
+
+        val sceneActions = listOf(
+            "MULAI" to { applyScene("MULAI") },
+            "MATCH" to { applyScene("MATCH") },
+            "ISTIRAHAT / IKLAN" to { applyScene("ISTIRAHAT") },
+            "HASIL" to { applyScene("HASIL") },
+            "HOST" to { applyScene("HOST") },
+            "ARENA" to { applyScene("ARENA") },
+            "VS PLAYER" to { applyScene("VS PLAYER") },
+            "DATA PEMAIN" to { showPlayerInput() },
+            "DAFTAR MATCH" to { showSavedMatchPicker() },
+            "SEMBUNYIKAN VS" to { hidePlayerOverlay() },
+            "EDIT INFO SCENE" to { editSceneDetails() },
+            "SIMPAN SCENE" to { saveSceneDialog() },
+            "BUKA SCENE" to { showSavedScenes() },
+            "TRANSISI SCENE" to { chooseSceneTransition() },
+            "P1 +1" to { adjustMatchScore(true, 1) },
+            "P1 -1" to { adjustMatchScore(true, -1) },
+            "P2 +1" to { adjustMatchScore(false, 1) },
+            "P2 -1" to { adjustMatchScore(false, -1) },
+            "AKHIRI PERTANDINGAN" to { confirmEndMatch() },
+            "KEMBALI KE MATCH" to { returnToMatch() },
+            "MATCH BERIKUTNYA" to { startNextMatch() },
+            "OPENING 1" to { openingVideoPicker.launch(arrayOf("video/*")) },
+            "OPENING 2" to { openingVideo2Picker.launch(arrayOf("video/*")) },
+            "STANDBY GAMBAR" to { standbyImagePicker.launch(arrayOf("image/*")) },
+            "STANDBY VIDEO" to { standbyVideoPicker.launch(arrayOf("video/*")) },
+            "TAMPILKAN KAMERA" to { showLiveCameraSource() },
+            "TAMBAH IKLAN" to { adPlaylistPicker.launch(arrayOf("video/*")) },
+            "DAFTAR / KELOLA IKLAN" to { showAdPlaylistDialog() }
         )
-        sourceActions.forEach { item ->
-            sources.addView(makeButton(item.first, item.second), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
-            ).apply { bottomMargin = dp(6) })
-        }
+        val graphicsActions = listOf(
+            "+ TEKS" to { promptAddText(false) },
+            "RUNNING TEXT TV" to { promptAddText(true) },
+            "LOGO / GAMBAR" to { imagePicker.launch(arrayOf("image/*")) },
+            "LOGO KE POJOK ATAS" to { moveImagesToTop() },
+            "UKURAN LOGO" to { chooseImageSize() },
+            "HAPUS OVERLAY TERAKHIR" to { removeLastOverlay() },
+            "VIDEO FILE" to { videoPicker.launch(arrayOf("video/*")) },
+            "VIDEO OPTIONS / FIT / CROP" to { showVideoOptions() },
+            "PLAY / PAUSE VIDEO" to { toggleVideoPlayback() },
+            "STOP VIDEO" to { stopVideoSource() },
+            "SCREEN CAPTURE" to { toggleScreenCapture() },
+            "CROP SCREEN CAPTURE" to { showCaptureCropDialog() },
+            "DEX WORKSPACE / TUTUP" to { dialog.dismiss() }
+        )
+        val cameraActions = listOf(
+            "CAMERA 1 • HP STUDIO" to { stopRemoteCamera(); status.text = "Camera 1 • kamera HP utama" },
+            "SAMBUNG CAMERA 2" to { connectRemoteCamera(2) },
+            "SAMBUNG CAMERA 3" to { connectRemoteCamera(3) },
+            "CEK KAMERA" to { showCameraReadiness() },
+            "ORIENTASI AUTO / LANDSCAPE / POTRET" to { showCameraOrientationOptions() },
+            "PENGATURAN PERAN KAMERA" to { showCameraRoleSettings() },
+            "GANTI KAMERA DEPAN / BELAKANG" to { switchCamera() },
+            "LAYOUT PIP" to { setCameraLayout("PIP") },
+            "LAYOUT SPLIT" to { setCameraLayout("SPLIT") },
+            "1 KAMERA" to { setCameraLayout("SINGLE") },
+            "SHOT ARENA" to { setCameraLayout("ARENA_ONLY") },
+            "ARENA + PEMAIN" to { setCameraLayout("ARENA_PLAYERS") },
+            "SHOT HOST" to { setCameraLayout("HOST_ONLY") },
+            "ATUR CAMERA 2" to { showRemotePreviewOptions() },
+            "KAMERA HP INI VIA WI-FI" to { toggleNetworkCamera() },
+            "REKAM CAMERA HP" to { toggleCompanionRecording() }
+        )
+        val audioActions = listOf(
+            "MIC HP: " + if (microphoneMuted) "MUTE" else "ON" to { toggleMicrophoneMute() },
+            "INPUT AUDIO" to { showAudioInputSettings() },
+            "MIXER AUDIO • LEVEL" to { showAudioMixerSettings() },
+            "KIRIM MIC HP KE STUDIO" to { showRemoteAudioSenderDialog() },
+            "KUALITAS REKAM 720 / 1080P" to { showRecordingQualityOptions() },
+            "REKAM MP4" to { toggleRecording() },
+            "PENGATURAN LIVE / MULAI" to { showLiveSettings() },
+            "TUTUP WORKSPACE DEX" to { dialog.dismiss() }
+        )
+        workspace.addView(addScrollPanel("SCENE • MATCH • OPENING", sideWidth, sceneActions))
         val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
         }
         center.addView(TextView(this).apply {
-            text = "PROGRAM PREVIEW  •  1280 × 720"
+            text = "PROGRAM PREVIEW • 1280 × 720"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFFE6F0FF.toInt())
             setPadding(dp(4), dp(4), dp(4), dp(8))
         })
         center.addView(previewFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val sceneControls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(makeButton("PIP") { setCameraLayout("PIP") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
-            addView(makeButton("SPLIT") { setCameraLayout("SPLIT") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
-            addView(makeButton("SIMPAN SCENE") { saveSceneDialog() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "PIP" to { setCameraLayout("PIP") },
+            "SPLIT" to { setCameraLayout("SPLIT") },
+            "ARENA" to { setCameraLayout("ARENA_ONLY") },
+            "HOST" to { setCameraLayout("HOST_ONLY") },
+            "SIMPAN SCENE" to { saveSceneDialog() }
+        ).forEach { item ->
+            quick.addView(makeButton(item.first, item.second), LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
         }
-        center.addView(sceneControls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
-        val controls = makePanel("AUDIO & OUTPUT", if (compactDex) 175 else 220)
-        val micButton = makeButton(if (microphoneMuted) "MIC: MUTE" else "MIC: ON") { toggleMicrophoneMute() }
-        controls.addView(micButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("MIXER AUDIO • LEVEL") { showAudioMixerSettings() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("KUALITAS 720/1080P") { showRecordingQualityOptions() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("REKAM MP4") { toggleRecording() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("PENGATURAN LIVE") { showLiveSettings() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(makeButton("STOP VIDEO") { stopVideoSource() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(6) })
-        controls.addView(TextView(this).apply {
-            text = "Audio video lokal: volume terpisah. Audio internal video call masih perlu jalur capture Android."
-            textSize = 11f
-            setTextColor(0xFF9DB5D1.toInt())
-        })
-        workspace.addView(sources)
+        center.addView(quick, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         workspace.addView(center)
-        workspace.addView(controls)
+        workspace.addView(addScrollPanel("GRAFIS • VIDEO • KAMERA", sideWidth, graphicsActions))
+        workspace.addView(addScrollPanel("AUDIO • LIVE • REKAM", sideWidth, cameraActions + audioActions))
         dialog.setContentView(workspace)
         dialog.setOnDismissListener {
             (previewFrame.parent as? ViewGroup)?.removeView(previewFrame)
