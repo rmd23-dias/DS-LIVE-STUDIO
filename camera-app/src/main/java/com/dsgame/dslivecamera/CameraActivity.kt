@@ -37,7 +37,6 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 10)
@@ -49,14 +48,14 @@ class CameraActivity : AppCompatActivity() {
         root.addView(preview, LinearLayout.LayoutParams(-1,0,1f))
         val title = TextView(this).apply { text="DS LIVE CAMERA • REMOTE"; textSize=20f; setTextColor(0xff35c8ff.toInt()); gravity=1 }
         root.addView(title)
-        ip = EditText(this).apply { hint="IP DS LIVE STUDIO (contoh 192.168.1.10)"; setSingleLine(); setTextColor(-1); setHintTextColor(0xffaaaaaa.toInt()) }
+        ip = EditText(this).apply { hint="Opsional: label / catatan kamera"; setSingleLine(); setTextColor(-1); setHintTextColor(0xffaaaaaa.toInt()) }
         root.addView(ip)
         connect = Button(this).apply { text="CONNECT VIDEO"; setOnClickListener { toggleConnect() } }
         root.addView(connect)
         root.addView(Button(this).apply { text="GANTI KAMERA DEPAN / BELAKANG"; setOnClickListener { selector=if(selector==CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; startCamera() } })
-        status = TextView(this).apply { text="Siap • masukkan IP Studio"; setTextColor(0xffeeeeee.toInt()); gravity=1 }
+        status = TextView(this).apply { text="Siap • kamera belum terhubung"; setTextColor(0xffeeeeee.toInt()); gravity=1 }
         root.addView(status)
-        root.addView(TextView(this).apply { text="Saat CONNECT layar dipertahankan menyala. Pastikan kedua HP satu jaringan Wi-Fi."; setTextColor(0xffbbbbbb.toInt()); gravity=1 })
+        root.addView(TextView(this).apply { text="CONNECT menyalakan server video dan menjaga layar tetap aktif. Masukkan IP HP kamera ke menu Camera Remote di Studio. Kedua HP harus satu Wi-Fi."; setTextColor(0xffbbbbbb.toInt()); gravity=1 })
         setContentView(root)
     }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
@@ -93,11 +92,9 @@ class CameraActivity : AppCompatActivity() {
     }
     private fun toggleConnect() {
         if(connected){ server?.stop();server=null;connected=false;connect.text="CONNECT VIDEO";window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);status.text="Terputus • layar kembali normal";return }
-        val host=ip.text.toString().trim()
-        if(host.isBlank()){ip.error="Masukkan IP Studio";return}
         server=SnapshotServer(8765){jpeg}.also{it.start()}
         connected=true;connect.text="PUTUS";window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        status.text="Terhubung • kirim alamat ini di Studio: http://IP-HP:8765/snapshot"
+        status.text="Kamera aktif • masukkan IP HP kamera ke Studio, port 8765"
         Toast.makeText(this,"Kamera remote aktif. Di Studio masukkan IP HP kamera.",Toast.LENGTH_LONG).show()
     }
     override fun onDestroy(){server?.stop();provider?.unbindAll();executor.shutdown();window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);super.onDestroy()}
