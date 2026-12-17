@@ -1569,6 +1569,75 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         return try { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
     }
 
+    private var tournamentPhotoIndex = -1
+    private val tournamentPhotoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null && tournamentPhotoIndex >= 0) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            val prefs = getSharedPreferences("ds_live_tournament", MODE_PRIVATE)
+            val photos = JSONArray(prefs.getString("photos", "[]") ?: "[]")
+            while (photos.length() <= tournamentPhotoIndex) photos.put("")
+            photos.put(tournamentPhotoIndex, uri.toString())
+            prefs.edit().putString("photos", photos.toString()).apply()
+            Toast.makeText(this, "Foto pemain " + (tournamentPhotoIndex + 1) + " tersimpan", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showTournamentEditor() {
+        val prefs = getSharedPreferences("ds_live_tournament", MODE_PRIVATE)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        root.addView(TextView(this).apply { text = "EDITOR BAGAN • NAMA / FOTO / JUMLAH PESERTA"; textSize = 17f; setTextColor(Color.CYAN) })
+        val count = EditText(this).apply { hint = "Jumlah peserta 4–128"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("count", 8).toString()) }
+        root.addView(count)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(rows)
+        val fields = mutableListOf<EditText>()
+        fun makeRows() {
+            rows.removeAllViews(); fields.clear()
+            val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(4, 128)
+            for (i in 0 until n) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val field = EditText(this).apply { hint = "Nama pemain " + (i + 1); setText("PLAYER " + (i + 1)); textSize = 14f }
+                fields.add(field); row.addView(field, LinearLayout.LayoutParams(0, dp(46), 1f))
+                row.addView(makeButton("FOTO") { tournamentPhotoIndex = i; tournamentPhotoPicker.launch(arrayOf("image/*")) }, LinearLayout.LayoutParams(dp(62), dp(38)))
+                rows.addView(row)
+            }
+        }
+        root.addView(makeButton("BUAT DAFTAR PESERTA") { makeRows() })
+        makeRows()
+        val scroll = ScrollView(this).apply { addView(root) }
+        val dialog = AlertDialog.Builder(this).setView(scroll).setPositiveButton("SIMPAN & SINKRON", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(4, 128)
+                if (fields.size != n) { makeRows(); Toast.makeText(this, "Daftar dibuat ulang, isi nama lalu simpan", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val names = JSONArray(); fields.forEach { names.put(it.text.toString().trim().ifBlank { "PLAYER" }) }
+                prefs.edit().putInt("count", n).putString("names", names.toString()).apply()
+                val photos = JSONArray(prefs.getString("photos", "[]") ?: "[]")
+                val roster = fields.mapIndexed { i, f -> playerMatchLibrary.savePlayer(f.text.toString(), photos.optString(i).takeIf { it.isNotBlank() }) }
+                playerMatchLibrary.deleteAllMatches()
+                for (i in 0 until roster.size step 2) {
+                    val j = i + 1
+                    if (j < roster.size) playerMatchLibrary.saveMatch(roster[i].id, roster[j].id, "BABAK 1 • MATCH " + (i / 2 + 1))
+                }
+                tournamentBracket.players = Array(8) { i -> roster.getOrNull(i)?.name ?: "BYE" }
+                tournamentBracket.quarterWinners = arrayOf("MATCH 1", "MATCH 2", "MATCH 3", "MATCH 4")
+                tournamentBracket.semifinalWinners = arrayOf("SEMI 1", "SEMI 2")
+                tournamentBracket.titleText = "DS GAME • TURNAMEN"
+                tournamentBracket.invalidate()
+                if (roster.size >= 2) {
+                    sceneGraphics.teamA = roster[0].name; sceneGraphics.teamB = roster[1].name
+                    playerAUri = roster[0].photoUri?.let { Uri.parse(it) }; playerBUri = roster[1].photoUri?.let { Uri.parse(it) }
+                    sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri); sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                    applyScene("VS PLAYER")
+                }
+                status.text = "Bagan tersimpan • " + roster.size + " peserta • daftar match & VS Player sinkron"
+                Toast.makeText(this, "Data turnamen tersimpan", Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
     private fun showPlayerInput() {
         val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
         val nameA = EditText(this).apply { hint = "Nama Player 1"; setSingleLine(true); setText(sceneGraphics.teamA) }
@@ -2794,7 +2863,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val matchActions = listOf(
             "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
-            "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
+            "EDITOR BAGAN • NAMA / FOTO / JUMLAH PESERTA" to { showTournamentEditor() },\n            "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
             "BAGAN • POSISI KIRI / KANAN" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END; tournamentBracket.layoutParams = lp; status.text = "Posisi bagan diperbarui" },
             "BAGAN • UKURAN NORMAL / BESAR" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; val big = lp.width < dp(500); lp.width = dp(if (big) 560 else 420); lp.height = dp(if (big) 315 else 240); tournamentBracket.layoutParams = lp; status.text = if (big) "Bagan ukuran besar" else "Bagan ukuran normal" },
             "TAMPILKAN VS PLAYER" to { applyScene("VS PLAYER") },
