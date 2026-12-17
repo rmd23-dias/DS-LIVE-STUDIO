@@ -2765,6 +2765,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "DAFTAR MATCH" to { showSavedMatchPicker() },
             "SEMBUNYIKAN VS" to { hidePlayerOverlay() },
             "EDIT INFO SCENE" to { editSceneDetails() },
+            "EDIT TEKS OVERLAY" to { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
+            "PENGATURAN AUDIO SCENE" to { showAudioInputSettings() },
             "SIMPAN SCENE" to { saveSceneDialog() },
             "BUKA SCENE" to { showSavedScenes() },
             "TRANSISI SCENE" to { chooseSceneTransition() },
@@ -2851,8 +2853,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         center.addView(quick, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         workspace.addView(center)
-        workspace.addView(addScrollPanel("GRAFIS • VIDEO • KAMERA", sideWidth, graphicsActions))
-        workspace.addView(addScrollPanel("AUDIO • LIVE • REKAM", sideWidth, cameraActions + audioActions))
+        workspace.addView(addScrollPanel("SOURCES • GRAFIS • VIDEO", sideWidth, graphicsActions))
+        workspace.addView(addScrollPanel("SOURCES • KAMERA • AUDIO • LIVE", sideWidth, cameraActions + audioActions))
         dialog.setContentView(workspace)
         dialog.setOnDismissListener {
             (previewFrame.parent as? ViewGroup)?.removeView(previewFrame)
