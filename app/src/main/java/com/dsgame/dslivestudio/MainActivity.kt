@@ -2863,7 +2863,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val matchActions = listOf(
             "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
-            "EDITOR BAGAN • NAMA / FOTO / JUMLAH PESERTA" to { showTournamentEditor() },\n            "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
+            "EDITOR BAGAN • NAMA / FOTO / JUMLAH PESERTA" to { showTournamentEditor() },
+            "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
             "BAGAN • POSISI KIRI / KANAN" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END; tournamentBracket.layoutParams = lp; status.text = "Posisi bagan diperbarui" },
             "BAGAN • UKURAN NORMAL / BESAR" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; val big = lp.width < dp(500); lp.width = dp(if (big) 560 else 420); lp.height = dp(if (big) 315 else 240); tournamentBracket.layoutParams = lp; status.text = if (big) "Bagan ukuran besar" else "Bagan ukuran normal" },
             "TAMPILKAN VS PLAYER" to { applyScene("VS PLAYER") },
