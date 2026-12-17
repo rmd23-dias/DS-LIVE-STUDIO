@@ -895,7 +895,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setTitle("Edit tulisan")
             .setView(input)
             .setNegativeButton("BATAL", null)
-            .setNeutralButton("HAPUS") { _, _ -> removeOverlay(view) }
+            .setNeutralButton("HAPUS") { _, _ ->\n                val parent = view.parent\n                if (parent is FrameLayout && parent.tag == "DS_TICKER_BANNER") removeOverlay(parent) else removeOverlay(view)\n            }
             .setPositiveButton("SIMPAN") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
@@ -914,7 +914,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val input = contentResolver.openInputStream(uri) ?: return
             val file = File(filesDir, "overlay_${System.currentTimeMillis()}.img")
             input.use { source -> FileOutputStream(file).use { target -> source.copyTo(target) } }
-            val existing = overlayViews.filterIsInstance<ImageView>().firstOrNull { it.tag == "DS_GAME_LOGO" }
+            val existing = overlayViews.filterIsInstance<ImageView>().firstOrNull()
             if (existing != null) {
                 existing.setImageURI(Uri.fromFile(file))
                 existing.tag = "DS_GAME_LOGO"
