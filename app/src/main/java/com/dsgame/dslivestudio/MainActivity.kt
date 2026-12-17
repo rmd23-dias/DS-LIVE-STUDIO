@@ -13,6 +13,7 @@ import android.view.OrientationEventListener
 import android.view.TextureView
 import android.app.Dialog
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Matrix
