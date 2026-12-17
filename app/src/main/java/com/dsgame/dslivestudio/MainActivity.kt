@@ -1940,12 +1940,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .show()
     }
 
+    /**
+     * CameraX's display rotation can remain in the phone's natural portrait
+     * orientation while the app is resized to a landscape DeX window.
+     * Use the actual studio preview bounds as a fallback for that case.
+     */
+    private fun effectiveCameraRotation(): Int {
+        val displayRotation = previewView.display?.rotation ?: windowManager.defaultDisplay.rotation
+        val isPreviewLandscape = ::previewFrame.isInitialized &&
+            previewFrame.width > 0 && previewFrame.height > 0 &&
+            previewFrame.width > previewFrame.height
+        val isDisplayRotationLandscape =
+            displayRotation == Surface.ROTATION_90 || displayRotation == Surface.ROTATION_270
+        if (isPreviewLandscape && !isDisplayRotationLandscape) {
+            return if (displayRotation == Surface.ROTATION_180) Surface.ROTATION_270 else Surface.ROTATION_90
+        }
+        return displayRotation
+    }
+
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
                 cameraProvider = future.get()
-                val targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                val targetRotation = effectiveCameraRotation()
                 val preview = Preview.Builder().setTargetRotation(targetRotation).build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
@@ -2038,7 +2056,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun bindUseCases(preview: Preview) {
-        val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+        val rotation = effectiveCameraRotation()
         preview.targetRotation = rotation
         videoCapture?.targetRotation = rotation
         imageAnalysis?.targetRotation = rotation
@@ -2054,7 +2072,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun refreshCameraDisplayRotation() {
         if (!::previewView.isInitialized) return
         previewView.post {
-            val rotation = previewView.display?.rotation ?: windowManager.defaultDisplay.rotation
+            val rotation = effectiveCameraRotation()
             videoCapture?.targetRotation = rotation
             imageAnalysis?.targetRotation = rotation
             val preview = Preview.Builder().setTargetRotation(rotation).build().also {
