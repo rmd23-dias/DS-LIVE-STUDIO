@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private lateinit var status: TextView
     private lateinit var sceneOverlay: TextView
     private lateinit var sceneGraphics: SceneGraphicsView
+    private lateinit var tournamentBracket: TournamentBracketOverlay
     private var playerAUri: Uri? = null
     private var playerBUri: Uri? = null
     private lateinit var cameraExecutor: ExecutorService
@@ -550,6 +551,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         previewFrame.addView(sceneGraphics, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        tournamentBracket = TournamentBracketOverlay(this).apply {
+            visibility = View.GONE
+            isClickable = false
+            contentDescription = "Bagan turnamen untuk grafis siaran"
+        }
+        previewFrame.addView(tournamentBracket, FrameLayout.LayoutParams(
+            dp(420), dp(240), Gravity.TOP or Gravity.END
+        ).apply { topMargin = dp(18); marginEnd = dp(18) })
         sceneOverlay = makeOverlayText("DS LIVE STUDIO", 17f)
         val overlayParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2785,6 +2794,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val matchActions = listOf(
             "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
+            "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
+            "BAGAN • POSISI KIRI / KANAN" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END; tournamentBracket.layoutParams = lp; status.text = "Posisi bagan diperbarui" },
+            "BAGAN • UKURAN NORMAL / BESAR" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; val big = lp.width < dp(500); lp.width = dp(if (big) 560 else 420); lp.height = dp(if (big) 315 else 240); tournamentBracket.layoutParams = lp; status.text = if (big) "Bagan ukuran besar" else "Bagan ukuran normal" },
             "TAMPILKAN VS PLAYER" to { applyScene("VS PLAYER") },
             "TAMPILKAN HASIL" to { applyScene("HASIL") },
             "DATA PEMAIN • NAMA / TIM" to { showPlayerInput() },
