@@ -899,7 +899,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setTitle("Edit tulisan")
             .setView(input)
             .setNegativeButton("BATAL", null)
-            .setNeutralButton("HAPUS") { _, _ ->\n                val parent = view.parent\n                if (parent is FrameLayout && parent.tag == "DS_TICKER_BANNER") removeOverlay(parent) else removeOverlay(view)\n            }
+            .setNeutralButton("HAPUS") { _, _ ->
+                val parent = view.parent
+                if (parent is FrameLayout && parent.tag == "DS_TICKER_BANNER") removeOverlay(parent) else removeOverlay(view)
+            }
             .setPositiveButton("SIMPAN") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
