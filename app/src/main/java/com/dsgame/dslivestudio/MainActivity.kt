@@ -1601,11 +1601,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         fun makeRows() {
             rows.removeAllViews(); fields.clear()
             val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(4, 128)
+            val savedNames = JSONArray(prefs.getString("names", "[]") ?: "[]")
+            val savedPhotos = JSONArray(prefs.getString("photos", "[]") ?: "[]")
             for (i in 0 until n) {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                val field = EditText(this).apply { hint = "Nama pemain " + (i + 1); setText("PLAYER " + (i + 1)); textSize = 14f }
+                val field = EditText(this).apply { hint = "Nama pemain " + (i + 1); setText(savedNames.optString(i).takeIf { it.isNotBlank() } ?: ("PLAYER " + (i + 1))); textSize = 14f }
                 fields.add(field); row.addView(field, LinearLayout.LayoutParams(0, dp(46), 1f))
-                row.addView(makeButton("FOTO") { tournamentPhotoIndex = i; tournamentPhotoPicker.launch(arrayOf("image/*")) }, LinearLayout.LayoutParams(dp(62), dp(38)))
+                row.addView(makeButton(if (savedPhotos.optString(i).isNotBlank()) "FOTO ✓" else "FOTO") { tournamentPhotoIndex = i; tournamentPhotoPicker.launch(arrayOf("image/*")) }, LinearLayout.LayoutParams(dp(62), dp(38)))
                 rows.addView(row)
             }
         }
