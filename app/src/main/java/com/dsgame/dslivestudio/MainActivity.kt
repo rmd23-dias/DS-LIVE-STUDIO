@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.media.MediaPlayer
 import android.view.Surface
+import android.view.OrientationEventListener
 import android.view.TextureView
 import android.app.Dialog
 import android.widget.SeekBar
@@ -263,6 +264,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     // AUTO follows device rotation; LANDSCAPE/PORTRAIT lock the composed camera orientation.
     private var cameraOutputOrientation = "AUTO"
+    // Physical handset orientation is tracked independently from the DeX display rotation.
+    private var handsetRotation = Surface.ROTATION_0
+    private var handsetOrientationListener: OrientationEventListener? = null
     private var displayRotationListener: DisplayManager.DisplayListener? = null
     private val overlayViews = mutableListOf<View>()
     private val marqueeAnimators = mutableMapOf<TextView, ObjectAnimator>()
@@ -2023,6 +2027,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     .apply()
                 if (::status.isInitialized) status.text = "Orientasi output kamera: ${cameraOrientationLabel()}. Preview siaran akan mengikuti pilihan ini."
                 dialog.dismiss()
+                refreshCameraDisplayRotation()
                 Toast.makeText(this, "Orientasi kamera: ${cameraOrientationLabel()}", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("TUTUP", null)
@@ -2035,7 +2040,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
      * Use the actual studio preview bounds as a fallback for that case.
      */
     private fun effectiveCameraRotation(): Int {
-        val displayRotation = previewView.display?.rotation ?: windowManager.defaultDisplay.rotation
+        val displayRotation = if (cameraOutputOrientation == "AUTO") handsetRotation
+            else (previewView.display?.rotation ?: windowManager.defaultDisplay.rotation)
         val isPreviewLandscape = ::previewFrame.isInitialized &&
             previewFrame.width > 0 && previewFrame.height > 0 &&
             previewFrame.width > previewFrame.height
@@ -2185,12 +2191,31 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
         }
         manager.registerDisplayListener(displayRotationListener, Handler(Looper.getMainLooper()))
+        if (handsetOrientationListener == null) {
+            handsetOrientationListener = object : OrientationEventListener(this) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val next = when {
+                        orientation >= 315 || orientation < 45 -> Surface.ROTATION_0
+                        orientation >= 45 && orientation < 135 -> Surface.ROTATION_270
+                        orientation >= 135 && orientation < 225 -> Surface.ROTATION_180
+                        else -> Surface.ROTATION_90
+                    }
+                    if (next != handsetRotation) {
+                        handsetRotation = next
+                        if (cameraOutputOrientation == "AUTO") refreshCameraDisplayRotation()
+                    }
+                }
+            }
+        }
+        if (handsetOrientationListener?.canDetectOrientation() == true) handsetOrientationListener?.enable()
         refreshCameraDisplayRotation()
     }
 
     override fun onPause() {
         val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         displayRotationListener?.let { manager.unregisterDisplayListener(it) }
+        handsetOrientationListener?.disable()
         super.onPause()
     }
 
