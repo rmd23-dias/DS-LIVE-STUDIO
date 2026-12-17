@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var videoPlayer: MediaPlayer? = null
     private var videoTexture: TextureView? = null
     private var videoSurface: Surface? = null
+    private var liveVideoFrameBitmap: Bitmap? = null
+    private var videoForceFullScreen = false
     private var videoVolume = 0.85f
     private var selectedVideoUri: Uri? = null
     private var videoFitMode = "FIT"
@@ -150,7 +152,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             previewView.visibility = View.GONE
             networkHandler.removeCallbacks(capturePreviewTicker)
             networkHandler.post(capturePreviewTicker)
-            if (videoTexture != null) applyVideoPipLayout()
+            if (videoTexture != null && !videoForceFullScreen) applyVideoPipLayout()
             status.text = "Screen Capture aktif • pindah ke aplikasi/game yang ingin disiarkan"
             Toast.makeText(this, "Layar siap ditangkap. Buka game setelah LIVE dimulai.", Toast.LENGTH_LONG).show()
         } else {
@@ -222,7 +224,22 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         if (child === previewView || child === screenCapturePreview || child.visibility != View.VISIBLE) continue
                         val childSave = canvas.save()
                         canvas.translate(child.left.toFloat() + child.translationX, child.top.toFloat() + child.translationY)
-                        child.draw(canvas)
+                        if (child is TextureView) {
+                            val frameWidth = child.width.coerceAtLeast(1)
+                            val frameHeight = child.height.coerceAtLeast(1)
+                            var frameBitmap = liveVideoFrameBitmap
+                            if (frameBitmap == null || frameBitmap.width != frameWidth || frameBitmap.height != frameHeight || frameBitmap.isRecycled) {
+                                if (frameBitmap != null && !frameBitmap.isRecycled) frameBitmap.recycle()
+                                frameBitmap = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
+                                liveVideoFrameBitmap = frameBitmap
+                            }
+                            val captured = child.getBitmap(frameBitmap)
+                            if (captured != null) {
+                                canvas.drawBitmap(captured, null, Rect(child.left, child.top, child.right, child.bottom), null)
+                            }
+                        } else {
+                            child.draw(canvas)
+                        }
                         canvas.restoreToCount(childSave)
                     }
                     canvas.restoreToCount(save)
@@ -1363,7 +1380,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 scene == "MULAI" && openingVideoUri != null -> {
                     sceneGraphics.visibility = View.GONE
                     sceneOverlay.visibility = View.GONE
-                    addVideoSource(openingVideoUri!!, loop = false) { applyScene("HOST") }
+                    addVideoSource(openingVideoUri!!, loop = false, forceFullScreen = true) { applyScene("HOST") }
                     status.text = "OPENING DS GAME AKTIF"
                 }
                 else -> {
@@ -2350,7 +2367,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (adPlaylistIndex >= adPlaylist.size) adPlaylistIndex = 0
         val uri = adPlaylist[adPlaylistIndex]
         status.text = "IKLAN ${adPlaylistIndex + 1}/${adPlaylist.size}"
-        addVideoSource(uri, loop = false) {
+        addVideoSource(uri, loop = false, forceFullScreen = true) {
             if (adPlaylistActive && adPlaylist.isNotEmpty()) {
                 adPlaylistIndex = (adPlaylistIndex + 1) % adPlaylist.size
                 playAdPlaylistItem()
@@ -2400,9 +2417,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setNegativeButton("TUTUP", null).show()
     }
 
-    private fun addVideoSource(uri: Uri, loop: Boolean = true, onComplete: (() -> Unit)? = null) {
+    private fun addVideoSource(uri: Uri, loop: Boolean = true, forceFullScreen: Boolean = true, onComplete: (() -> Unit)? = null) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         stopVideoSource()
+        videoForceFullScreen = forceFullScreen
+        if (forceFullScreen) {
+            videoLayoutMode = "FULL"
+            videoFitMode = "CROP"
+        }
         val texture = TextureView(this)
         videoTexture = texture
         previewFrame.addView(texture, 1, FrameLayout.LayoutParams(
@@ -2455,6 +2477,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun applyVideoLayout(mode: String) {
         val texture = videoTexture ?: return
         videoLayoutMode = mode
+        if (mode != "FULL") videoForceFullScreen = false
         val width = (previewFrame.width * 0.34f).toInt().coerceAtLeast(dp(120))
         val height = (width * 9f / 16f).toInt()
         texture.layoutParams = when (mode) {
@@ -2475,7 +2498,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         applyVideoTransform()
     }
 
-    private fun applyVideoPipLayout() = applyVideoLayout("PIP_TR")
+    private fun applyVideoPipLayout() {
+        if (!videoForceFullScreen) applyVideoLayout("PIP_TR")
+    }
 
     private fun applyVideoTransform() {
         val texture = videoTexture ?: return
@@ -2544,6 +2569,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         videoSurface = null
         videoTexture?.let { previewFrame.removeView(it) }
         videoTexture = null
+        liveVideoFrameBitmap?.let { if (!it.isRecycled) it.recycle() }
+        liveVideoFrameBitmap = null
+        videoForceFullScreen = false
         if (!screenCaptureEnabled) previewView.visibility = View.VISIBLE
     }
 
@@ -2697,7 +2725,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        if (screenCaptureEnabled && videoTexture != null) applyVideoPipLayout()
+        if (screenCaptureEnabled && videoTexture != null && !videoForceFullScreen) applyVideoPipLayout()
     }
 
     private fun toggleScreenCapture() {
@@ -3015,31 +3043,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             enableAudioMix(projection)
             return
         }
-        if (audioMixEnabled) {
-            try {
-                if (remoteAudioSelected) {
-                    activateRemoteAudio()
-                } else {
-                    val mic = MicrophoneSource()
-                    if (microphoneMuted) mic.mute()
-                    if (isLiveStreaming) rtmpStream?.changeAudioSource(mic)
-                    liveMicrophoneSource = if (isLiveStreaming) mic else null
-                    liveMixAudioSource = null
-                    liveDslAudioMixerSource = null
-                }
-                audioMixEnabled = false
-                updateAudioMixButton()
-                if (!screenCaptureEnabled) {
-                    stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
-                    ScreenCaptureFrames.clear()
-                }
-            } catch (e: Exception) {
-                status.text = "Gagal mengalihkan audio ke mikrofon: " + e.localizedMessage
-            }
-        } else {
-            audioMixEnabled = false
-            updateAudioMixButton()
+        audioMixEnabled = false
+        // Keep the active encoder/audio source alive while LIVE. Only mute its
+        // internal-audio channel; replacing the source during a scene transition
+        // can interrupt the RTMP connection on some devices.
+        liveMixAudioSource?.internalVolume = 0f
+        liveDslAudioMixerSource?.internalVolume = 0f
+        updateAudioMixButton()
+        if (!screenCaptureEnabled && !isLiveStreaming) {
+            stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+            ScreenCaptureFrames.clear()
         }
+        if (isLiveStreaming) status.text = "Audio internal OFF • mikrofon tetap aktif • LIVE dipertahankan."
     }
 
     private fun switchToLocalMicrophone() {
@@ -3143,24 +3158,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun toggleAudioMix() {
         if (audioMixEnabled) {
-            try {
-                val mic = MicrophoneSource()
-                if (microphoneMuted) mic.mute()
-                rtmpStream?.changeAudioSource(mic)
-                liveMicrophoneSource = if (isLiveStreaming) mic else null
-                liveMixAudioSource = null
-                lanAudioSource = null
-            } catch (e: Exception) {
-                Toast.makeText(this, "Gagal kembali ke mikrofon: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                return
-            }
             audioMixEnabled = false
+            liveMixAudioSource?.internalVolume = 0f
+            liveDslAudioMixerSource?.internalVolume = 0f
             updateAudioMixButton()
-            if (!screenCaptureEnabled) {
+            if (!screenCaptureEnabled && !isLiveStreaming) {
                 stopService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
                 ScreenCaptureFrames.clear()
             }
-            status.text = "Audio internal mati • mikrofon saja aktif."
+            status.text = if (isLiveStreaming) "Audio internal OFF • mikrofon tetap aktif • LIVE tidak dihentikan."
+                else "Audio internal mati • mikrofon saja aktif."
             return
         }
         if (android.os.Build.VERSION.SDK_INT < 29) {
@@ -3192,15 +3199,30 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         try {
             audioMixEnabled = true
             updateAudioMixButton()
-            status.text = "Audio internal + mikrofon aktif. Suara aplikasi studio sendiri tidak ditargetkan oleh capture internal Android."
+            val internalLevel = if (activeSceneName == "MULAI") {
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("mixer_internal_gain", 1f)
+            } else 0f
             if (isLiveStreaming) {
-                val mix = MixAudioSource(projection)
-                mix.microphoneVolume = if (microphoneMuted) 0f else 1.5f
-                rtmpStream?.changeAudioSource(mix)
-                liveMicrophoneSource = null
-                liveMixAudioSource = mix
-                liveDslAudioMixerSource = null
+                val mixer = liveDslAudioMixerSource
+                if (mixer != null) {
+                    mixer.internalVolume = internalLevel
+                } else {
+                    val currentMix = liveMixAudioSource
+                    if (currentMix != null) {
+                        currentMix.internalVolume = internalLevel
+                        currentMix.microphoneVolume = if (microphoneMuted) 0f else 1.5f
+                    } else {
+                        val mix = MixAudioSource(projection)
+                        mix.microphoneVolume = if (microphoneMuted) 0f else 1.5f
+                        mix.internalVolume = internalLevel
+                        rtmpStream?.changeAudioSource(mix)
+                        liveMicrophoneSource = null
+                        liveMixAudioSource = mix
+                    }
+                }
             }
+            status.text = if (internalLevel > 0f) "Audio internal + mikrofon aktif."
+                else "Audio internal disiapkan • akan aktif pada scene MULAI; mikrofon tetap aktif."
         } catch (e: Exception) {
             audioMixEnabled = false
             updateAudioMixButton()
