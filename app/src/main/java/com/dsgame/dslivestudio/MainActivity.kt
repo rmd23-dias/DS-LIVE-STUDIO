@@ -2767,35 +2767,37 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
         val sceneActions = listOf(
             "MULAI" to { applyScene("MULAI") },
-            "MATCH" to { applyScene("MATCH") },
             "ISTIRAHAT / IKLAN" to { applyScene("ISTIRAHAT") },
-            "HASIL" to { applyScene("HASIL") },
             "HOST" to { applyScene("HOST") },
             "ARENA" to { applyScene("ARENA") },
-            "VS PLAYER" to { applyScene("VS PLAYER") },
-            "DATA PEMAIN" to { showPlayerInput() },
-            "DAFTAR MATCH" to { showSavedMatchPicker() },
-            "SEMBUNYIKAN VS" to { hidePlayerOverlay() },
-            "EDIT INFO SCENE" to { editSceneDetails() },
-            "EDIT TEKS OVERLAY" to { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
-            "PENGATURAN AUDIO SCENE" to { showAudioInputSettings() },
-            "SIMPAN SCENE" to { saveSceneDialog() },
-            "BUKA SCENE" to { showSavedScenes() },
-            "TRANSISI SCENE" to { chooseSceneTransition() },
-            "P1 +1" to { adjustMatchScore(true, 1) },
-            "P1 -1" to { adjustMatchScore(true, -1) },
-            "P2 +1" to { adjustMatchScore(false, 1) },
-            "P2 -1" to { adjustMatchScore(false, -1) },
-            "AKHIRI PERTANDINGAN" to { confirmEndMatch() },
-            "KEMBALI KE MATCH" to { returnToMatch() },
-            "MATCH BERIKUTNYA" to { startNextMatch() },
             "OPENING 1" to { openingVideoPicker.launch(arrayOf("video/*")) },
             "OPENING 2" to { openingVideo2Picker.launch(arrayOf("video/*")) },
             "STANDBY GAMBAR" to { standbyImagePicker.launch(arrayOf("image/*")) },
             "STANDBY VIDEO" to { standbyVideoPicker.launch(arrayOf("video/*")) },
             "TAMPILKAN KAMERA" to { showLiveCameraSource() },
             "TAMBAH IKLAN" to { adPlaylistPicker.launch(arrayOf("video/*")) },
-            "DAFTAR / KELOLA IKLAN" to { showAdPlaylistDialog() }
+            "DAFTAR / KELOLA IKLAN" to { showAdPlaylistDialog() },
+            "EDIT TEKS OVERLAY" to { sceneOverlay.visibility = View.VISIBLE; editText(sceneOverlay) },
+            "PENGATURAN AUDIO SCENE" to { showAudioInputSettings() },
+            "SIMPAN SCENE" to { saveSceneDialog() },
+            "BUKA SCENE" to { showSavedScenes() },
+            "TRANSISI SCENE" to { chooseSceneTransition() }
+        )
+        val matchActions = listOf(
+            "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
+            "TAMPILKAN VS PLAYER" to { applyScene("VS PLAYER") },
+            "TAMPILKAN HASIL" to { applyScene("HASIL") },
+            "DATA PEMAIN • NAMA / TIM" to { showPlayerInput() },
+            "DAFTAR MATCH • PILIH / KELOLA" to { showSavedMatchPicker() },
+            "SEMBUNYIKAN VS PLAYER" to { hidePlayerOverlay() },
+            "EDIT INFO PERTANDINGAN" to { editSceneDetails() },
+            "SKOR PLAYER 1  +1" to { adjustMatchScore(true, 1) },
+            "SKOR PLAYER 1  -1" to { adjustMatchScore(true, -1) },
+            "SKOR PLAYER 2  +1" to { adjustMatchScore(false, 1) },
+            "SKOR PLAYER 2  -1" to { adjustMatchScore(false, -1) },
+            "AKHIRI PERTANDINGAN • TAMPILKAN HASIL" to { confirmEndMatch() },
+            "KEMBALI KE MATCH AKTIF" to { returnToMatch() },
+            "MULAI MATCH BERIKUTNYA" to { startNextMatch() }
         )
         val graphicsActions = listOf(
             "+ TEKS" to { promptAddText(false) },
@@ -2845,7 +2847,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "PENGATURAN LIVE / MULAI" to { showLiveSettings() },
             "TUTUP WORKSPACE DEX" to { dialog.dismiss() }
         )
-        workspace.addView(addScrollPanel("SCENE • MATCH • OPENING", sideWidth, sceneActions))
+        workspace.addView(addScrollPanel("SCENES • OPENING • IKLAN", sideWidth, sceneActions))
+        workspace.addView(addScrollPanel("MATCH CONTROL • PERTANDINGAN", sideWidth, matchActions))
         val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
