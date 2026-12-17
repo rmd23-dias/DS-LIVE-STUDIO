@@ -21,8 +21,8 @@ jobs:
         with:
           gradle-version: 8.9
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+        run: gradle --no-daemon assembleDebug :camera-app:assembleDebug
+      - name: Upload DS LIVE CAMERA APK\n        uses: actions/upload-artifact@v4\n        with:\n          name: DS-LIVE-CAMERA-debug\n          path: camera-app/build/outputs/apk/debug/camera-app-debug.apk\n      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DS-LIVE-STUDIO-debug
