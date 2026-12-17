@@ -121,6 +121,16 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var screenCaptureEnabled = false
     private lateinit var dashboardRoot: LinearLayout
     private var dexDialog: Dialog? = null
+    private var musicPlayer: MediaPlayer? = null
+    private var selectedMusicUri: Uri? = null
+    private val musicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            selectedMusicUri = uri
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit().putString("selected_music_uri", uri.toString()).apply()
+            prepareMusic(uri)
+        }
+    }
     private var videoPlayer: MediaPlayer? = null
     private var videoTexture: TextureView? = null
     private var videoSurface: Surface? = null
@@ -665,6 +675,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("UKURAN LOGO") { chooseImageSize() },
             LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("INPUT MUSIC") { showMusicControls() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(4) })
         toolsRow.addView(makeButton("VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
             LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("VIDEO OPTIONS") { showVideoOptions() },
@@ -2792,6 +2804,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "LOGO KE POJOK ATAS" to { moveImagesToTop() },
             "UKURAN LOGO" to { chooseImageSize() },
             "HAPUS OVERLAY TERAKHIR" to { removeLastOverlay() },
+            "INPUT MUSIC • PILIH FILE" to { musicPicker.launch(arrayOf("audio/*")) },
+            "MUSIC PLAY / PAUSE" to { toggleMusicPlayback() },
+            "MUSIC STOP" to { stopMusicPlayback() },
+            "MUSIC VOLUME" to { showMusicVolume() },
             "VIDEO FILE" to { videoPicker.launch(arrayOf("video/*")) },
             "VIDEO OPTIONS / FIT / CROP" to { showVideoOptions() },
             "PLAY / PAUSE VIDEO" to { toggleVideoPlayback() },
@@ -2820,6 +2836,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val audioActions = listOf(
             ("MIC HP: " + if (microphoneMuted) "MUTE" else "ON") to { toggleMicrophoneMute() },
+            "INPUT MUSIC" to { showMusicControls() },
             "INPUT AUDIO" to { showAudioInputSettings() },
             "MIXER AUDIO • LEVEL" to { showAudioMixerSettings() },
             "KIRIM MIC HP KE STUDIO" to { showRemoteAudioSenderDialog() },
@@ -3097,6 +3114,90 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     internalVolume = gains[2]
                 }
                 status.text = "Level mixer audio tersimpan • Remote ${ (gains[0] * 100).toInt()}% • Lokal ${(gains[1] * 100).toInt()}% • Internal ${(gains[2] * 100).toInt()}%"
+            }.show()
+    }
+
+    private fun prepareMusic(uri: Uri) {
+        try {
+            musicPlayer?.release()
+            val volume = getSharedPreferences("ds_live_studio", MODE_PRIVATE).getFloat("music_volume", 0.65f)
+            musicPlayer = MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setAllowedCapturePolicy(android.media.AudioAttributes.ALLOW_CAPTURE_BY_ALL)
+                    .build())
+                setDataSource(this@MainActivity, uri)
+                isLooping = true
+                setVolume(volume, volume)
+                setOnPreparedListener { player ->
+                    player.start()
+                    status.text = "MUSIC DIPUTAR • untuk audio LIVE aktifkan INPUT AUDIO internal"
+                }
+                setOnErrorListener { _, what, extra ->
+                    status.text = "Gagal memutar musik ($what/$extra). Coba file audio lain."
+                    true
+                }
+                prepareAsync()
+            }
+        } catch (e: Exception) {
+            status.text = "Gagal menyiapkan musik: ${e.localizedMessage}"
+        }
+    }
+
+    private fun showMusicControls() {
+        val options = arrayOf("PILIH FILE MUSIC", "PLAY / PAUSE", "STOP MUSIC", "ATUR VOLUME MUSIC")
+        AlertDialog.Builder(this).setTitle("INPUT MUSIC • DS LIVE STUDIO")
+            .setMessage("Musik diputar dari HP studio. Agar terdengar di siaran, aktifkan INPUT AUDIO > AUDIO INTERNAL + MIKROFON atau mode otomatis pada scene MULAI. Izin Screen Capture audio Android diperlukan untuk menangkap audio internal ke LIVE.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> musicPicker.launch(arrayOf("audio/*"))
+                    1 -> toggleMusicPlayback()
+                    2 -> stopMusicPlayback()
+                    3 -> showMusicVolume()
+                }
+            }.setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun toggleMusicPlayback() {
+        val player = musicPlayer
+        if (player == null) {
+            selectedMusicUri?.let { prepareMusic(it) } ?: musicPicker.launch(arrayOf("audio/*"))
+            return
+        }
+        try {
+            if (player.isPlaying) {
+                player.pause()
+                status.text = "MUSIC PAUSE"
+            } else {
+                player.start()
+                status.text = "MUSIC PLAY • aktif"
+            }
+        } catch (e: Exception) {
+            status.text = "Kontrol musik gagal: ${e.localizedMessage}"
+        }
+    }
+
+    private fun stopMusicPlayback() {
+        try { musicPlayer?.stop(); musicPlayer?.release() } catch (_: Exception) { }
+        musicPlayer = null
+        status.text = "MUSIC STOP"
+    }
+
+    private fun showMusicVolume() {
+        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+        val seek = SeekBar(this).apply {
+            max = 100
+            progress = (prefs.getFloat("music_volume", 0.65f) * 100).toInt()
+        }
+        AlertDialog.Builder(this).setTitle("VOLUME MUSIC")
+            .setMessage("Level pemutar musik di HP studio. Volume akhir LIVE juga dipengaruhi mixer audio internal.")
+            .setView(seek).setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN") { _, _ ->
+                val value = seek.progress / 100f
+                prefs.edit().putFloat("music_volume", value).apply()
+                musicPlayer?.setVolume(value, value)
+                status.text = "Volume music: ${seek.progress}%"
             }.show()
     }
 
@@ -3550,6 +3651,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (isLiveStreaming) stopLiveStream()
         if (screenCaptureEnabled) stopScreenCapture()
         stopVideoSource()
+        try { musicPlayer?.release() } catch (_: Exception) { }
+        musicPlayer = null
         dexDialog?.dismiss()
         stopRemoteCamera()
         lanAudioSender?.stop()
