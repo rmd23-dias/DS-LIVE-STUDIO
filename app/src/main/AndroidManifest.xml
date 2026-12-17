@@ -18,6 +18,7 @@
             android:foregroundServiceType="mediaProjection" />
         <activity
             android:name=".MainActivity"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout"
             android:exported="true">
             <intent-filter>
