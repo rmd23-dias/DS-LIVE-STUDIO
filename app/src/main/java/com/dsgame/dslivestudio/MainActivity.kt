@@ -779,47 +779,103 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun promptAddText(running: Boolean) {
-        val input = EditText(this).apply { hint = if (running) "Teks berjalan..." else "Tulisan baru..." }
+        val input = EditText(this).apply { hint = if (running) "Teks ticker TV..." else "Tulisan baru..." }
         AlertDialog.Builder(this)
-            .setTitle(if (running) "Buat running text" else "Tambah tulisan")
+            .setTitle(if (running) "Buat ticker TV" else "Tambah tulisan")
             .setView(input)
             .setNegativeButton("BATAL", null)
             .setPositiveButton("TAMBAH") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
-                    val text = makeOverlayText(value, if (running) 15f else 17f)
-                    if (running) text.tag = "running"
-                    text.setOnClickListener { editText(text) }
-                    val params = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                        if (running) Gravity.BOTTOM or Gravity.START else Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                    ).apply {
-                        leftMargin = dp(12)
-                        topMargin = if (running) previewFrame.height - dp(55) else dp(14 + overlayViews.size * 42)
+                    if (running) {
+                        overlayViews.filter { it.tag == "DS_TICKER_BANNER" }.toList().forEach { removeOverlay(it) }
+                        val banner = FrameLayout(this).apply {
+                            tag = "DS_TICKER_BANNER"
+                            clipChildren = true
+                            clipToPadding = true
+                            setBackgroundColor(0xDD06101F.toInt())
+                            elevation = dp(12).toFloat()
+                        }
+                        val text = makeOverlayText(value, 18f).apply {
+                            tag = "running"
+                            isSingleLine = true
+                            ellipsize = null
+                            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                            setPadding(dp(8), 0, dp(8), 0)
+                            setOnClickListener { editText(this) }
+                        }
+                        banner.addView(text, FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL
+                        ))
+                        val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+                        val atTop = prefs.getBoolean("ticker_top", false)
+                        previewFrame.addView(banner, FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(46),
+                            if (atTop) Gravity.TOP else Gravity.BOTTOM
+                        ))
+                        overlayViews.add(banner)
+                        banner.setOnClickListener { showTickerSettings(banner, text) }
+                        startMarquee(text)
+                        status.text = "Ticker TV aktif • banner full-width, scroll kontinu kanan ke kiri • ketuk banner untuk setelan"
+                    } else {
+                        val text = makeOverlayText(value, 17f)
+                        text.setOnClickListener { editText(text) }
+                        val params = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                        ).apply { topMargin = dp(14 + overlayViews.size * 42) }
+                        previewFrame.addView(text, params)
+                        overlayViews.add(text)
+                        enableDragging(text)
+                        status.text = "Tulisan ditambahkan • geser untuk mengatur posisi"
                     }
-                    previewFrame.addView(text, params)
-                    overlayViews.add(text)
-                    enableDragging(text)
-                    if (running) startMarquee(text)
-                    status.text = if (running) "Running text ditambahkan • tahan lama untuk edit" else "Tulisan ditambahkan • geser untuk mengatur posisi"
                 }
             }.show()
+    }
+
+    private fun showTickerSettings(banner: FrameLayout, text: TextView) {
+        val options = arrayOf("Kecepatan lambat", "Kecepatan normal", "Kecepatan cepat", "Pindah ke atas", "Pindah ke bawah", "Edit teks", "Hapus ticker")
+        AlertDialog.Builder(this).setTitle("Pengaturan ticker TV").setItems(options) { _, which ->
+            val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            when (which) {
+                0, 1, 2 -> {
+                    prefs.edit().putInt("ticker_speed", which).apply()
+                    startMarquee(text)
+                    status.text = "Kecepatan ticker disimpan."
+                }
+                3, 4 -> {
+                    val top = which == 3
+                    prefs.edit().putBoolean("ticker_top", top).apply()
+                    val params = banner.layoutParams as FrameLayout.LayoutParams
+                    params.gravity = if (top) Gravity.TOP else Gravity.BOTTOM
+                    banner.layoutParams = params
+                    status.text = if (top) "Ticker dipindah ke atas." else "Ticker dipindah ke bawah."
+                }
+                5 -> editText(text)
+                6 -> removeOverlay(banner)
+            }
+        }.show()
     }
 
     private fun startMarquee(view: TextView) {
         view.post {
             val frameWidth = previewFrame.width
-            val textWidth = view.width
-            if (frameWidth <= 0 || textWidth <= 0) return@post
-            // Animate the actual View property so the same position is used by
-            // both the on-screen preview and the compositor's manual draw pass.
+            if (frameWidth <= 0) return@post
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(dp(46), View.MeasureSpec.AT_MOST)
+            )
+            val textWidth = view.measuredWidth.coerceAtLeast(dp(100))
+            val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            val speed = prefs.getInt("ticker_speed", 1).coerceIn(0, 2)
+            val pxPerSecond = listOf(55, 90, 140)[speed]
             marqueeAnimators.remove(view)?.cancel()
             view.clearAnimation()
             view.animate().cancel()
             view.translationX = frameWidth.toFloat()
             val distance = frameWidth + textWidth
             val animator = ObjectAnimator.ofFloat(view, "translationX", frameWidth.toFloat(), -textWidth.toFloat()).apply {
-                duration = (distance * 18L).coerceIn(7000L, 18000L)
+                duration = (distance * 1000L / pxPerSecond).coerceAtLeast(3000L)
                 repeatCount = Animation.INFINITE
                 repeatMode = Animation.RESTART
                 interpolator = android.view.animation.LinearInterpolator()
@@ -858,24 +914,31 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val input = contentResolver.openInputStream(uri) ?: return
             val file = File(filesDir, "overlay_${System.currentTimeMillis()}.img")
             input.use { source -> FileOutputStream(file).use { target -> source.copyTo(target) } }
+            val existing = overlayViews.filterIsInstance<ImageView>().firstOrNull { it.tag == "DS_GAME_LOGO" }
+            if (existing != null) {
+                existing.setImageURI(Uri.fromFile(file))
+                existing.tag = "DS_GAME_LOGO"
+                status.text = "Logo DS GAME diperbarui • posisi dan ukuran lama dipertahankan."
+                return
+            }
             val image = ImageView(this).apply {
                 setImageURI(Uri.fromFile(file))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 background = GradientDrawable().apply {
-                    setColor(0x55000000)
+                    setColor(0x00000000)
                     cornerRadius = dp(5).toFloat()
                 }
+                tag = "DS_GAME_LOGO"
             }
             val params = FrameLayout.LayoutParams(dp(imageSizeDp), dp(imageSizeDp),
                 Gravity.TOP or Gravity.START).apply {
                 leftMargin = dp(12)
                 topMargin = dp(12)
             }
-            image.tag = file.absolutePath
             previewFrame.addView(image, params)
             overlayViews.add(image)
             enableDragging(image)
-            status.text = "Gambar ditambahkan • geser untuk pindah • ketuk untuk ukuran/hapus"
+            status.text = "Logo ditambahkan • pilih logo lagi untuk mengganti, geser untuk posisi"
         } catch (e: Exception) {
             Toast.makeText(this, "Gagal membuka gambar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
