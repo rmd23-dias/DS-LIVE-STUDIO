@@ -2035,22 +2035,21 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     /**
-     * CameraX's display rotation can remain in the phone's natural portrait
-     * orientation while the app is resized to a landscape DeX window.
-     * Use the actual studio preview bounds as a fallback for that case.
+     * In Samsung DeX the app window/display can stay landscape while the
+     * handset is physically rotated. AUTO must use the handset orientation
+     * sensor directly; inferring rotation from preview bounds incorrectly
+     * forces the camera into the DeX window's orientation.
+     *
+     * LANDSCAPE/PORTRAIT remain display-independent fixed output choices:
+     * they use the current display rotation as CameraX's base target and the
+     * analyzer applies the requested final aspect/orientation afterward.
      */
     private fun effectiveCameraRotation(): Int {
-        val displayRotation = if (cameraOutputOrientation == "AUTO") handsetRotation
-            else (previewView.display?.rotation ?: windowManager.defaultDisplay.rotation)
-        val isPreviewLandscape = ::previewFrame.isInitialized &&
-            previewFrame.width > 0 && previewFrame.height > 0 &&
-            previewFrame.width > previewFrame.height
-        val isDisplayRotationLandscape =
-            displayRotation == Surface.ROTATION_90 || displayRotation == Surface.ROTATION_270
-        if (isPreviewLandscape && !isDisplayRotationLandscape) {
-            return if (displayRotation == Surface.ROTATION_180) Surface.ROTATION_270 else Surface.ROTATION_90
+        return if (cameraOutputOrientation == "AUTO") {
+            handsetRotation
+        } else {
+            previewView.display?.rotation ?: windowManager.defaultDisplay.rotation
         }
-        return displayRotation
     }
 
     private fun startCamera() {
