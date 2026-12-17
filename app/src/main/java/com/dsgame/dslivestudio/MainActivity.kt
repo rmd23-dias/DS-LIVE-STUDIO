@@ -800,12 +800,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             setBackgroundColor(0xDD06101F.toInt())
                             elevation = dp(12).toFloat()
                         }
-                        val text = makeOverlayText(value, 18f).apply {
+                        val text = makeOverlayText(value, 13f).apply {
                             tag = "running"
                             isSingleLine = true
                             ellipsize = null
                             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                            setPadding(dp(8), 0, dp(8), 0)
+                            setPadding(dp(5), 0, dp(5), 0)
                             setOnClickListener { editText(this) }
                         }
                         banner.addView(text, FrameLayout.LayoutParams(
@@ -814,7 +814,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
                         val atTop = prefs.getBoolean("ticker_top", false)
                         previewFrame.addView(banner, FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(46),
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(26),
                             if (atTop) Gravity.TOP else Gravity.BOTTOM
                         ))
                         overlayViews.add(banner)
@@ -867,7 +867,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (frameWidth <= 0) return@post
             view.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                View.MeasureSpec.makeMeasureSpec(dp(46), View.MeasureSpec.AT_MOST)
+                View.MeasureSpec.makeMeasureSpec(dp(26), View.MeasureSpec.AT_MOST)
             )
             val textWidth = view.measuredWidth.coerceAtLeast(dp(100))
             val prefs = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
@@ -939,8 +939,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
             val params = FrameLayout.LayoutParams(dp(imageSizeDp), dp(imageSizeDp),
                 Gravity.TOP or Gravity.START).apply {
-                leftMargin = dp(12)
-                topMargin = dp(12)
+                leftMargin = dp(8)
+                topMargin = 0
             }
             previewFrame.addView(image, params)
             overlayViews.add(image)
@@ -956,8 +956,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         overlayViews.filterIsInstance<ImageView>().forEach { image ->
             val params = image.layoutParams as? FrameLayout.LayoutParams ?: return@forEach
             params.gravity = Gravity.TOP or Gravity.START
-            params.leftMargin = dp(12)
-            params.topMargin = dp(12)
+            params.leftMargin = dp(8)
+            params.topMargin = 0
             params.rightMargin = 0
             params.bottomMargin = 0
             image.layoutParams = params
