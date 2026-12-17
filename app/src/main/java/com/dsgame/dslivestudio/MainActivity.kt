@@ -586,6 +586,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             LinearLayout.LayoutParams(dp(132), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("LOGO / GAMBAR") { imagePicker.launch(arrayOf("image/*")) },
             LinearLayout.LayoutParams(dp(142), dp(42)).apply { marginEnd = dp(6) })
+        toolsRow.addView(makeButton("LOGO KE ATAS") { moveImagesToTop() },
+            LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("UKURAN LOGO") { chooseImageSize() },
             LinearLayout.LayoutParams(dp(120), dp(42)).apply { marginEnd = dp(6) })
         toolsRow.addView(makeButton("VIDEO FILE") { videoPicker.launch(arrayOf("video/*")) },
@@ -872,6 +874,26 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             status.text = "Gambar ditambahkan • geser untuk pindah • ketuk untuk ukuran/hapus"
         } catch (e: Exception) {
             Toast.makeText(this, "Gagal membuka gambar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun moveImagesToTop() {
+        var moved = 0
+        overlayViews.filterIsInstance<ImageView>().forEach { image ->
+            val params = image.layoutParams as? FrameLayout.LayoutParams ?: return@forEach
+            params.gravity = Gravity.TOP or Gravity.START
+            params.leftMargin = dp(12)
+            params.topMargin = dp(12)
+            params.rightMargin = 0
+            params.bottomMargin = 0
+            image.layoutParams = params
+            moved++
+        }
+        if (moved > 0) {
+            previewFrame.requestLayout()
+            status.text = "Logo/gambar dipindah ke pojok kiri atas preview dan output streaming."
+        } else {
+            status.text = "Belum ada logo/gambar. Pilih LOGO / GAMBAR terlebih dahulu."
         }
     }
 
