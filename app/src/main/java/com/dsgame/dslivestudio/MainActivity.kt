@@ -2120,52 +2120,75 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (number == 2) remoteActive = true else remoteActive3 = true
         target.visibility = View.VISIBLE
         setCameraLayout(cameraLayoutMode)
-        status.text = "Menghubungkan CAMERA $number ke $host..."
+        status.text = "Menghubungkan CAMERA $number ke $host (stream)..."
         val worker = Thread {
             while (if (number == 2) remoteActive else remoteActive3) {
                 var connection: HttpURLConnection? = null
                 try {
-                    connection = (URL("http://$host:8765/snapshot").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 1800
-                        readTimeout = 1800
+                    connection = (URL("http://$host:8765/stream").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 2500
+                        readTimeout = 5000
                         useCaches = false
                     }
-                    val bytes = connection.inputStream.use { it.readBytes() }
-                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        ?: throw IllegalStateException("Frame JPEG tidak valid")
-                    runOnUiThread {
-                        val stillActive = if (number == 2) remoteActive else remoteActive3
-                        if (stillActive) {
-                            val old = target.drawable
-                            target.setImageBitmap(bitmap)
-                            if (number == 2) lastRemoteFrame2 = SystemClock.elapsedRealtime() else lastRemoteFrame3 = SystemClock.elapsedRealtime()
-                            if (old is android.graphics.drawable.BitmapDrawable) {
-                                val oldBitmap = old.bitmap
-                                if (oldBitmap !== bitmap && !oldBitmap.isRecycled) oldBitmap.recycle()
-                            }
-                            status.text = "CAMERA $number TERHUBUNG • $host • Wi-Fi"
-                        } else bitmap.recycle()
+                    val input = java.io.BufferedInputStream(connection.inputStream)
+                    while (if (number == 2) remoteActive else remoteActive3) {
+                        var line = readMjpegLine(input) ?: break
+                        if (!line.startsWith("--")) continue
+                        var length = -1
+                        while (true) {
+                            line = readMjpegLine(input) ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Content-Length:", true)) length = line.substringAfter(":").trim().toIntOrNull() ?: -1
+                        }
+                        if (length <= 0 || length > 2_000_000) break
+                        val bytes = ByteArray(length)
+                        var offset = 0
+                        while (offset < length) {
+                            val count = input.read(bytes, offset, length - offset)
+                            if (count <= 0) throw java.io.EOFException("MJPEG frame terputus")
+                            offset += count
+                        }
+                        if (input.read() == 13) input.read()
+                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalStateException("Frame JPEG tidak valid")
+                        runOnUiThread {
+                            val stillActive = if (number == 2) remoteActive else remoteActive3
+                            if (stillActive) {
+                                val old = target.drawable
+                                target.setImageBitmap(bitmap)
+                                if (number == 2) lastRemoteFrame2 = SystemClock.elapsedRealtime() else lastRemoteFrame3 = SystemClock.elapsedRealtime()
+                                if (old is android.graphics.drawable.BitmapDrawable) {
+                                    val oldBitmap = old.bitmap
+                                    if (oldBitmap !== bitmap && !oldBitmap.isRecycled) oldBitmap.recycle()
+                                }
+                                status.text = "CAMERA $number TERHUBUNG • $host • stream Wi-Fi"
+                            } else bitmap.recycle()
+                        }
                     }
                 } catch (_: Exception) {
                     runOnUiThread {
                         if (if (number == 2) remoteActive else remoteActive3) {
-                            status.text = "CAMERA $number kehilangan sinyal • mencoba sambung ulang..."
-                            if (cameraLayoutMode == "REMOTE_SINGLE" && number == 2 && isRemoteCameraReady(3)) {
-                                setCameraLayout("REMOTE_SINGLE")
-                            } else if (cameraLayoutMode == "REMOTE_SINGLE" && number == 3 && isRemoteCameraReady(2)) {
-                                setCameraLayout("REMOTE_SINGLE")
-                            } else {
-                                setCameraLayout(cameraLayoutMode)
-                            }
+                            status.text = "CAMERA $number kehilangan sinyal • reconnect stream..."
+                            setCameraLayout(cameraLayoutMode)
                         }
                     }
-                    try { Thread.sleep(600) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(500) } catch (_: InterruptedException) { break }
                 } finally { connection?.disconnect() }
-                try { Thread.sleep(90) } catch (_: InterruptedException) { break }
             }
-        }.apply { name = "DS-Remote-Camera-$number"; isDaemon = true }
+        }.apply { name = "DS-Remote-MJPEG-$number"; isDaemon = true }
         if (number == 2) remoteThread = worker else remoteThread3 = worker
         worker.start()
+    }
+
+    private fun readMjpegLine(input: java.io.BufferedInputStream): String? {
+        val bytes = java.io.ByteArrayOutputStream()
+        while (bytes.size() < 1024) {
+            val value = input.read()
+            if (value < 0) return if (bytes.size() == 0) null else bytes.toString("US-ASCII")
+            if (value == 10) break
+            if (value != 13) bytes.write(value)
+        }
+        return bytes.toString("US-ASCII")
     }
 
     private fun isRemoteCameraReady(number: Int): Boolean {
