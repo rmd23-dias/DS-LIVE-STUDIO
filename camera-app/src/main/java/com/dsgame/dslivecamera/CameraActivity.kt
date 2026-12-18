@@ -12,6 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.*
 import android.net.wifi.WifiManager
+import java.net.Inet4Address
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -71,16 +72,38 @@ class CameraActivity : AppCompatActivity() {
         root.addView(TextView(this).apply { text="Sambungkan HP kamera dan Studio ke Wi-Fi yang sama. Tekan CONNECT VIDEO, lalu masukkan IP di atas dan port 8765 pada Studio."; setTextColor(0xffbbbbbb.toInt()); gravity=1 })
         setContentView(root)
     }
+    // Prefer active network interfaces: WifiManager.connectionInfo.ipAddress
+    // can return 0 on recent Android versions/OEM Wi-Fi implementations.
     private fun getWifiIp(): String {
         return try {
-            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            val value = wifi.connectionInfo.ipAddress
-            if(value == 0) "" else String.format("%d.%d.%d.%d", value and 0xff, value shr 8 and 0xff, value shr 16 and 0xff, value shr 24 and 0xff)
-        } catch(_:Exception) { "" }
+            val candidates = mutableListOf<Pair<Int, String>>()
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (interfaces.hasMoreElements()) {
+                val network = interfaces.nextElement()
+                if (!network.isUp || network.isLoopback) continue
+                val name = network.name.lowercase()
+                val priority = if (name.startsWith("wlan") || name.startsWith("wifi")) 0 else 1
+                val addresses = network.inetAddresses
+                while (addresses.hasMoreElements()) {
+                    val address = addresses.nextElement()
+                    if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
+                        candidates.add(priority to address.hostAddress)
+                    }
+                }
+            }
+            candidates.sortedBy { it.first }.firstOrNull()?.second ?: run {
+                val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+                val value = wifi.connectionInfo.ipAddress
+                if (value == 0) "" else String.format("%d.%d.%d.%d",
+                    value and 0xff, value shr 8 and 0xff, value shr 16 and 0xff, value shr 24 and 0xff)
+            }
+        } catch (_: Exception) { "" }
     }
     private fun refreshIp() {
         val address = getWifiIp()
-        ipDisplay.text = if(address.isBlank()) "IP Wi-Fi: belum terhubung\nPort: 8765" else "IP Wi-Fi: $address\nPort: 8765"
+        ipDisplay.text = if (address.isBlank())
+            "IP Wi-Fi: belum terdeteksi\\nPastikan Wi-Fi tersambung, lalu refresh\\nPort: 8765"
+        else "IP Wi-Fi: $address\\nPort: 8765"
     }
     override fun onResume() { super.onResume(); if(::ipDisplay.isInitialized) refreshIp() }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
