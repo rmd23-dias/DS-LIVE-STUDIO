@@ -172,6 +172,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
     @Volatile private var isLiveStreaming = false
+    @Volatile private var liveReconnectInProgress = false
+    @Volatile private var liveReconnectAttempts = 0
+    private var liveEndpoint: String? = null
+    private val liveReconnectRunnable = Runnable { reconnectLiveStream() }
     private var preflightOverride = false
     private lateinit var liveButton: Button
     private val capturePreviewTicker = object : Runnable {
@@ -3688,7 +3692,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (selectedAudio is LanPcmAudioSource) lanAudioSource = selectedAudio
             if (selectedAudio !is DSLiveAudioMixerSource) liveDslAudioMixerSource = null
             rtmpStream = stream
+            liveEndpoint = endpoint
             isLiveStreaming = true
+            liveReconnectInProgress = false
             stream.startStream(endpoint)
             networkHandler.post(liveFrame)
             liveButton.text = "HENTIKAN LIVE"
@@ -3709,6 +3715,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun stopLiveStream() {
         isLiveStreaming = false
+        liveReconnectInProgress = false
+        liveReconnectAttempts = 0
+        liveEndpoint = null
+        networkHandler.removeCallbacks(liveReconnectRunnable)
         programOutputLocked = false
         programOutputBitmap?.let { if (!it.isRecycled) it.recycle() }
         programOutputBitmap = null
@@ -3724,11 +3734,46 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         status.text = "Siaran LIVE dihentikan."
     }
 
-    override fun onConnectionStarted(url: String) { runOnUiThread { status.text = "Menghubungkan ke server LIVE..." } }
-    override fun onConnectionSuccess() { runOnUiThread { status.text = "● LIVE TERHUBUNG • $activeLivePlatform"; liveButton.text = "HENTIKAN LIVE" } }
-    override fun onConnectionFailed(reason: String) { runOnUiThread { status.text = "Koneksi LIVE gagal: $reason"; Toast.makeText(this, status.text, Toast.LENGTH_LONG).show() } }
+    private fun scheduleLiveReconnect(reason: String) {
+        if (!isLiveStreaming || liveEndpoint.isNullOrBlank() || liveReconnectInProgress) return
+        liveReconnectInProgress = true
+        liveReconnectAttempts = (liveReconnectAttempts + 1).coerceAtMost(12)
+        val delayMs = minOf(30_000L, 3_000L * liveReconnectAttempts)
+        networkHandler.removeCallbacks(liveReconnectRunnable)
+        runOnUiThread {
+            if (isLiveStreaming) status.text = "LIVE YouTube terputus • mencoba sambung ulang ${liveReconnectAttempts}/12 dalam ${delayMs / 1000}s • $reason"
+        }
+        networkHandler.postDelayed(liveReconnectRunnable, delayMs)
+    }
+
+    private fun reconnectLiveStream() {
+        if (!isLiveStreaming) { liveReconnectInProgress = false; return }
+        val endpoint = liveEndpoint ?: run { liveReconnectInProgress = false; return }
+        try {
+            status.text = "Memulihkan koneksi YouTube LIVE…"
+            val oldStream = rtmpStream
+            rtmpStream = null
+            try { oldStream?.stopStream() } catch (_: Exception) { }
+            try { oldStream?.release() } catch (_: Exception) { }
+            studioVideoSource = null
+            liveMicrophoneSource = null
+            liveMixAudioSource = null
+            liveDslAudioMixerSource = null
+            lanAudioSource = null
+            liveReconnectInProgress = false
+            startLiveStream(endpoint)
+            if (isLiveStreaming) status.text = "Koneksi dipulihkan • menunggu YouTube menerima LIVE…"
+        } catch (e: Exception) {
+            liveReconnectInProgress = false
+            scheduleLiveReconnect(e.localizedMessage ?: "gagal membuat ulang encoder")
+        }
+    }
+
+    override fun onConnectionStarted(url: String) { runOnUiThread { if (isLiveStreaming) status.text = "Menghubungkan ke server LIVE…" } }
+    override fun onConnectionSuccess() { liveReconnectInProgress = false; liveReconnectAttempts = 0; networkHandler.removeCallbacks(liveReconnectRunnable); runOnUiThread { status.text = "● LIVE TERHUBUNG • $activeLivePlatform"; liveButton.text = "HENTIKAN LIVE" } }
+    override fun onConnectionFailed(reason: String) { runOnUiThread { if (isLiveStreaming) status.text = "Koneksi LIVE gagal: $reason" }; scheduleLiveReconnect(reason) }
     override fun onNewBitrate(bitrate: Long) { runOnUiThread { if (isLiveStreaming) status.text = "● LIVE • ${"%.0f".format(Locale.US, bitrate / 1000f)} kbps" } }
-    override fun onDisconnect() { runOnUiThread { if (isLiveStreaming) status.text = "Koneksi LIVE terputus." } }
+    override fun onDisconnect() { runOnUiThread { if (isLiveStreaming) status.text = "Koneksi LIVE terputus • pemulihan otomatis disiapkan" }; scheduleLiveReconnect("disconnect RTMP") }
     override fun onAuthError() { runOnUiThread { status.text = "Stream Key $activeLivePlatform ditolak. Periksa Server URL dan Stream Key."; stopLiveStream() } }
     override fun onAuthSuccess() { runOnUiThread { status.text = "Autentikasi server LIVE berhasil." } }
 
