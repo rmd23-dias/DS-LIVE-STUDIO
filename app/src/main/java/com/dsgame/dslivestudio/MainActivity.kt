@@ -258,11 +258,23 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     }
                     canvas.restoreToCount(save)
                 }
-                studioVideoSource?.updateFrame(bitmap) ?: bitmap.recycle()
+                val outputBitmap = if (programOutputLocked) {
+                    programOutputBitmap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null } ?: bitmap
+                } else {
+                    val oldProgramFrame = programOutputBitmap
+                    programOutputBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    if (oldProgramFrame != null && oldProgramFrame !== programOutputBitmap && !oldProgramFrame.isRecycled) oldProgramFrame.recycle()
+                    bitmap
+                }
+                if (outputBitmap !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+                studioVideoSource?.updateFrame(outputBitmap) ?: outputBitmap.recycle()
             } catch (_: Exception) { }
             if (isLiveStreaming) networkHandler.postDelayed(this, 66)
         }
     }
+    // Program Lock holds the last composed LIVE frame while the operator adjusts preview controls.
+    @Volatile private var programOutputLocked = false
+    @Volatile private var programOutputBitmap: Bitmap? = null
     private var recordingStartedAt = 0L
     private var recordingLastShownSecond = -1L
     private val compositorFrame = object : Runnable {
@@ -2939,6 +2951,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "KUALITAS REKAM 720 / 1080P" to { showRecordingQualityOptions() },
             "REKAM MP4" to { toggleRecording() },
             "PENGATURAN LIVE / MULAI" to { showLiveSettings() },
+            "🔒 PROGRAM LOCK / BUKA" to { toggleProgramOutputLock() },
             "TUTUP WORKSPACE DEX" to { dialog.dismiss() }
         )
         workspace.addView(addScrollPanel("SCENES • OPENING • IKLAN", sideWidth, sceneActions))
@@ -2969,6 +2982,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val dexQuickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             "LIVE / STOP" to { showLiveSettings() },
+            "🔒 PROGRAM LOCK / BUKA" to { toggleProgramOutputLock() },
             "MUSIC" to { showMusicControls() },
             "MIC MUTE" to { toggleMicrophoneMute() },
             "MATCH" to { applyScene("MATCH") },
@@ -3037,6 +3051,25 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (videoTexture == null) previewView.visibility = View.VISIBLE
         else videoTexture?.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         status.text = "Screen Capture dihentikan • kembali ke sumber studio"
+    }
+
+    private fun toggleProgramOutputLock() {
+        if (!isLiveStreaming) {
+            Toast.makeText(this, "PROGRAM LOCK aktif saat LIVE berjalan. Mulai LIVE dulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!programOutputLocked) {
+            val current = programOutputBitmap
+            if (current == null || current.isRecycled) {
+                status.text = "PROGRAM LOCK gagal: frame output belum tersedia."
+                return
+            }
+            programOutputLocked = true
+            status.text = "🔒 PROGRAM OUTPUT DIKUNCI • perubahan scene/source tidak masuk LIVE sampai lock dibuka"
+        } else {
+            programOutputLocked = false
+            status.text = "PROGRAM OUTPUT DIBUKA • output kembali mengikuti komposisi preview"
+        }
     }
 
     private fun showLiveSettings() {
@@ -3653,6 +3686,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     private fun stopLiveStream() {
         isLiveStreaming = false
+        programOutputLocked = false
+        programOutputBitmap?.let { if (!it.isRecycled) it.recycle() }
+        programOutputBitmap = null
         networkHandler.removeCallbacks(liveFrame)
         try { rtmpStream?.release() } catch (_: Exception) { }
         rtmpStream = null
