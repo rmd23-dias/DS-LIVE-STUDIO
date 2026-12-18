@@ -3762,7 +3762,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             lanAudioSource = null
             liveReconnectInProgress = false
             startLiveStream(endpoint)
-            if (isLiveStreaming) status.text = "Koneksi dipulihkan • menunggu YouTube menerima LIVE…"
+            if (isLiveStreaming) {
+                status.text = "Koneksi dipulihkan • menunggu YouTube menerima LIVE…"
+            } else {
+                // Keep the operator's LIVE intent active and retry if encoder/connection setup failed.
+                isLiveStreaming = true
+                liveReconnectInProgress = false
+                scheduleLiveReconnect("gagal memulai ulang stream")
+            }
         } catch (e: Exception) {
             liveReconnectInProgress = false
             scheduleLiveReconnect(e.localizedMessage ?: "gagal membuat ulang encoder")
