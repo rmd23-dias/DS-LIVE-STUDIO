@@ -2,6 +2,8 @@ package com.dsgame.dslivecamera
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.graphics.ImageFormat
 import android.graphics.YuvImage
 import android.graphics.Rect
@@ -9,6 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
+import android.net.wifi.WifiManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -32,12 +35,14 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var preview: PreviewView
     private lateinit var ip: EditText
     private lateinit var status: TextView
+    private lateinit var ipDisplay: TextView
     private lateinit var connect: Button
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        refreshIp()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 10)
         } else startCamera()
@@ -48,6 +53,14 @@ class CameraActivity : AppCompatActivity() {
         root.addView(preview, LinearLayout.LayoutParams(-1,0,1f))
         val title = TextView(this).apply { text="DS LIVE CAMERA • REMOTE"; textSize=20f; setTextColor(0xff35c8ff.toInt()); gravity=1 }
         root.addView(title)
+        ipDisplay = TextView(this).apply { text="IP Wi-Fi: mencari alamat…\nPort: 8765"; textSize=18f; setTextColor(0xff35c8ff.toInt()); gravity=1; setPadding(0,12,0,6) }
+        root.addView(ipDisplay)
+        root.addView(Button(this).apply { text="SALIN IP"; setOnClickListener {
+            val address = getWifiIp()
+            if(address.isBlank()) Toast.makeText(this@CameraActivity,"IP belum tersedia. Sambungkan HP ke Wi-Fi dulu.",Toast.LENGTH_LONG).show()
+            else { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("IP DS LIVE CAMERA",address)); Toast.makeText(this@CameraActivity,"IP disalin: $address",Toast.LENGTH_SHORT).show() }
+        } })
+        root.addView(Button(this).apply { text="REFRESH IP"; setOnClickListener { refreshIp() } })
         ip = EditText(this).apply { hint="Opsional: label / catatan kamera"; setSingleLine(); setTextColor(-1); setHintTextColor(0xffaaaaaa.toInt()) }
         root.addView(ip)
         connect = Button(this).apply { text="CONNECT VIDEO"; setOnClickListener { toggleConnect() } }
@@ -55,9 +68,21 @@ class CameraActivity : AppCompatActivity() {
         root.addView(Button(this).apply { text="GANTI KAMERA DEPAN / BELAKANG"; setOnClickListener { selector=if(selector==CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; startCamera() } })
         status = TextView(this).apply { text="Siap • kamera belum terhubung"; setTextColor(0xffeeeeee.toInt()); gravity=1 }
         root.addView(status)
-        root.addView(TextView(this).apply { text="CONNECT menyalakan server video dan menjaga layar tetap aktif. Masukkan IP HP kamera ke menu Camera Remote di Studio. Kedua HP harus satu Wi-Fi."; setTextColor(0xffbbbbbb.toInt()); gravity=1 })
+        root.addView(TextView(this).apply { text="Sambungkan HP kamera dan Studio ke Wi-Fi yang sama. Tekan CONNECT VIDEO, lalu masukkan IP di atas dan port 8765 pada Studio."; setTextColor(0xffbbbbbb.toInt()); gravity=1 })
         setContentView(root)
     }
+    private fun getWifiIp(): String {
+        return try {
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            val value = wifi.connectionInfo.ipAddress
+            if(value == 0) "" else String.format("%d.%d.%d.%d", value and 0xff, value shr 8 and 0xff, value shr 16 and 0xff, value shr 24 and 0xff)
+        } catch(_:Exception) { "" }
+    }
+    private fun refreshIp() {
+        val address = getWifiIp()
+        ipDisplay.text = if(address.isBlank()) "IP Wi-Fi: belum terhubung\nPort: 8765" else "IP Wi-Fi: $address\nPort: 8765"
+    }
+    override fun onResume() { super.onResume(); if(::ipDisplay.isInitialized) refreshIp() }
     override fun onRequestPermissionsResult(requestCode:Int, permissions:Array<out String>, grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==10 && grantResults.isNotEmpty() && grantResults[0]==PackageManager.PERMISSION_GRANTED) startCamera() else status.text="Izin kamera diperlukan"
@@ -92,16 +117,17 @@ class CameraActivity : AppCompatActivity() {
     }
     private fun toggleConnect() {
         if(connected){ server?.stop();server=null;connected=false;connect.text="CONNECT VIDEO";window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);status.text="Terputus • layar kembali normal";return }
+        refreshIp()
         server=SnapshotServer(8765){jpeg}.also{it.start()}
         connected=true;connect.text="PUTUS";window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        status.text="Kamera aktif • masukkan IP HP kamera ke Studio, port 8765"
-        Toast.makeText(this,"Kamera remote aktif. Di Studio masukkan IP HP kamera.",Toast.LENGTH_LONG).show()
+        status.text="Kamera aktif • IP ${getWifiIp()} • port 8765"
+        Toast.makeText(this,"Kamera remote aktif. Gunakan IP ${getWifiIp()} port 8765 di Studio.",Toast.LENGTH_LONG).show()
     }
     override fun onDestroy(){server?.stop();provider?.unbindAll();executor.shutdown();window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);super.onDestroy()}
 }
 private class SnapshotServer(private val port:Int, private val frame:()->ByteArray?) {
     private val running=AtomicBoolean(false); private var socket:ServerSocket?=null
     fun start(){if(!running.compareAndSet(false,true))return;Thread{try{socket=ServerSocket(port);while(running.get()){val c=socket!!.accept();Thread{serve(c)}.start()}}catch(_:Exception){}}.start()}
-    private fun serve(s:Socket){s.use{c->try{val input=BufferedInputStream(c.getInputStream());var req="";while(!req.endsWith("\r\n\r\n")&&req.length<2048){val b=input.read();if(b<0)break;req+=b.toChar()};val path=req.lineSequence().firstOrNull()?.split(" ")?.getOrNull(1);val out=BufferedOutputStream(c.getOutputStream());val body=if(path=="/snapshot")frame() else "DS LIVE CAMERA READY".toByteArray();if(body==null){out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())}else{out.write("HTTP/1.1 200 OK\r\nContent-Type: ${if(path=="/snapshot")"image/jpeg" else "text/plain"}\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray());out.write(body)};out.flush()}catch(_:Exception){}}}
+    private fun serve(s:Socket){s.use{c->try{val input=BufferedInputStream(c.getInputStream());var req="";while(!req.endsWith("\\r\\n\\r\\n")&&req.length<2048){val b=input.read();if(b<0)break;req+=b.toChar()};val path=req.lineSequence().firstOrNull()?.split(" ")?.getOrNull(1);val out=BufferedOutputStream(c.getOutputStream());val body=if(path=="/snapshot")frame() else "DS LIVE CAMERA READY".toByteArray();if(body==null){out.write("HTTP/1.1 503 Service Unavailable\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n".toByteArray())}else{out.write("HTTP/1.1 200 OK\\r\\nContent-Type: ${if(path=="/snapshot")"image/jpeg" else "text/plain"}\\r\\nContent-Length: ${body.size}\\r\\nCache-Control: no-store\\r\\nConnection: close\\r\\n\\r\\n".toByteArray());out.write(body)};out.flush()}catch(_:Exception){}}}
     fun stop(){running.set(false);try{socket?.close()}catch(_:Exception){}}
 }
