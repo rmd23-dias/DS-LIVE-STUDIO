@@ -2213,7 +2213,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             offset += count
                         }
                         if (input.read() == 13) input.read()
-                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        val decodeOptions = BitmapFactory.Options().apply {
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                            inDither = true
+                        }
+                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
                             ?: throw IllegalStateException("Frame JPEG tidak valid")
                         runOnUiThread {
                             val stillActive = if (number == 2) remoteActive else remoteActive3
@@ -2342,7 +2346,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 }
                 val recorder = Recorder.Builder()
                     .setQualitySelector(QualitySelector.fromOrderedList(
-                        listOf(Quality.FHD, Quality.HD, Quality.SD)
+                        listOf(Quality.HD, Quality.SD)
                     )).build()
                 videoCapture = VideoCapture.withOutput(recorder).also { it.targetRotation = targetRotation }
                 imageAnalysis = ImageAnalysis.Builder()
@@ -2433,7 +2437,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         val output = java.io.ByteArrayOutputStream()
         YuvImage(nv21, ImageFormat.NV21, width, height, null)
-            .compressToJpeg(Rect(0, 0, width, height), 70, output)
+            .compressToJpeg(Rect(0, 0, width, height), 60, output)
         return output.toByteArray()
     }
 
