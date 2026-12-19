@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class CameraActivity : AppCompatActivity() {
     @Volatile private var jpeg: ByteArray? = null
+    @Volatile private var lastEncodedTimestampNs: Long = 0L
     private var provider: ProcessCameraProvider? = null
     private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var server: SnapshotServer? = null
@@ -50,7 +51,7 @@ class CameraActivity : AppCompatActivity() {
     }
     private fun buildUi() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18,18,18,18); setBackgroundColor(0xff10151c.toInt()) }
-        preview = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
+        preview = PreviewView(this).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE }
         root.addView(preview, LinearLayout.LayoutParams(-1,0,1f))
         val title = TextView(this).apply { text="DS LIVE CAMERA • REMOTE"; textSize=20f; setTextColor(0xff35c8ff.toInt()); gravity=1 }
         root.addView(title)
@@ -118,7 +119,17 @@ class CameraActivity : AppCompatActivity() {
                 val p=Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
                 val analysis=ImageAnalysis.Builder().setTargetResolution(android.util.Size(640,360)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 analysis.setAnalyzer(executor) { image ->
-                    try { jpeg=toJpeg(image) } catch (_:Exception){} finally { image.close() }
+                    try {
+                        // Limit network JPEG encoding to 15 fps to reduce CPU load.
+                        val timestamp = image.imageInfo.timestamp
+                        if (timestamp - lastEncodedTimestampNs >= 66_000_000L) {
+                            lastEncodedTimestampNs = timestamp
+                            jpeg = toJpeg(image)
+                        }
+                    } catch (_:Exception) {
+                    } finally {
+                        image.close()
+                    }
                 }
                 provider?.unbindAll()
                 provider?.bindToLifecycle(this,selector,p,analysis)
