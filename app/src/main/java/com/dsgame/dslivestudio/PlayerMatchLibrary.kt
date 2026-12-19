@@ -5,11 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class StudioPlayer(
-    val id: String,
-    val name: String,
-    val photoUri: String?
-)
+data class StudioPlayer(val id: String, val name: String, val photoUri: String?)
 
 data class StudioMatch(
     val id: String,
@@ -22,117 +18,164 @@ data class StudioMatch(
     val winnerId: String? = null
 )
 
-/** Persistent local player and match library. Data stays on this device. */
+/** Local persistent tournament data. Match IDs and player IDs are stable across UI/overlay refreshes. */
 class PlayerMatchLibrary(context: Context) {
     private val prefs = context.getSharedPreferences("ds_live_studio_library", Context.MODE_PRIVATE)
 
     fun players(): List<StudioPlayer> = try {
-        val array = JSONArray(prefs.getString("players", "[]") ?: "[]")
-        (0 until array.length()).mapNotNull { i ->
-            val item = array.optJSONObject(i) ?: return@mapNotNull null
-            StudioPlayer(
-                item.optString("id"),
-                item.optString("name"),
-                item.optString("photo").takeIf { it.isNotBlank() }
-            )
+        val a = JSONArray(prefs.getString("players", "[]") ?: "[]")
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            StudioPlayer(o.optString("id"), o.optString("name"), o.optString("photo").takeIf { it.isNotBlank() })
         }
     } catch (_: Exception) { emptyList() }
 
+    /** General player-library save: reuse an existing profile with the same name. */
     fun savePlayer(name: String, photoUri: String?): StudioPlayer {
         val clean = name.trim().ifBlank { "PLAYER" }
         val all = players().toMutableList()
-        val existing = all.indexOfFirst { it.name.equals(clean, ignoreCase = true) }
-        val player = if (existing >= 0) {
-            val old = all[existing]
-            old.copy(photoUri = photoUri ?: old.photoUri).also { all[existing] = it }
-        } else {
-            StudioPlayer(UUID.randomUUID().toString(), clean, photoUri).also { all.add(it) }
-        }
+        val index = all.indexOfFirst { it.name.equals(clean, true) }
+        val player = if (index >= 0) {
+            all[index].copy(photoUri = photoUri ?: all[index].photoUri).also { all[index] = it }
+        } else StudioPlayer(UUID.randomUUID().toString(), clean, photoUri).also { all.add(it) }
         savePlayers(all)
         return player
     }
 
+    /** Tournament entries get unique IDs even when two participants share the same display name. */
+    fun saveTournamentPlayer(name: String, photoUri: String?): StudioPlayer {
+        val player = StudioPlayer(UUID.randomUUID().toString(), name.trim().ifBlank { "PLAYER" }, photoUri)
+        savePlayers(players() + player)
+        return player
+    }
+
     fun saveMatch(playerAId: String, playerBId: String, eventName: String): StudioMatch {
-        val match = StudioMatch(
-            UUID.randomUUID().toString(), playerAId, playerBId,
-            eventName.trim().ifBlank { "DS GAME" }, "UPCOMING"
-        )
-        val all = matches().toMutableList()
-        all.add(match)
-        saveMatches(all)
+        val match = StudioMatch(UUID.randomUUID().toString(), playerAId, playerBId,
+            eventName.trim().ifBlank { "DS GAME" }, "UPCOMING")
+        saveMatches(matches() + match)
         return match
     }
 
     fun matches(): List<StudioMatch> = try {
-        val array = JSONArray(prefs.getString("matches", "[]") ?: "[]")
-        (0 until array.length()).mapNotNull { i ->
-            val item = array.optJSONObject(i) ?: return@mapNotNull null
-            StudioMatch(
-                item.optString("id"), item.optString("a"), item.optString("b"),
-                item.optString("event"), item.optString("state", "UPCOMING"),
-                item.optInt("scoreA", 0), item.optInt("scoreB", 0), item.optString("winner").takeIf { it.isNotBlank() }
-            )
+        val a = JSONArray(prefs.getString("matches", "[]") ?: "[]")
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            StudioMatch(o.optString("id"), o.optString("a"), o.optString("b"), o.optString("event"),
+                o.optString("state", "UPCOMING"), o.optInt("scoreA"), o.optInt("scoreB"),
+                o.optString("winner").takeIf { it.isNotBlank() })
         }
     } catch (_: Exception) { emptyList() }
+
+    /**
+     * Creates a shuffled single-elimination bracket. Only the first round is stored initially;
+     * later rounds are generated from actual winners, preventing duplicate/manual match trees.
+     * BYEs are completed automatically and advance without requiring a score.
+     */
+    fun createSingleEliminationBracket(participantIds: List<String>, shuffle: Boolean = true): List<StudioMatch> {
+        val valid = participantIds.filter { id -> players().any { it.id == id } }
+        require(valid.size >= 2) { "Minimal dua peserta diperlukan." }
+        val ordered = if (shuffle) valid.shuffled() else valid
+        val firstRoundSize = Integer.highestOneBit(ordered.size - 1).let { it shl 1 }
+        val padded = ordered + List((firstRoundSize - ordered.size).coerceAtLeast(0)) { "" }
+        val round = mutableListOf<StudioMatch>()
+        for (i in padded.indices step 2) {
+            val a = padded[i]
+            val b = padded[i + 1]
+            val bye = a.isBlank() || b.isBlank()
+            round.add(StudioMatch(UUID.randomUUID().toString(), a, b,
+                "BABAK 1 • MATCH ${i / 2 + 1}", if (bye) "COMPLETED" else "UPCOMING",
+                winnerId = if (bye) (if (a.isNotBlank()) a else b) else null))
+        }
+        saveMatches(round)
+        prefs.edit().remove("champion_id").apply()
+        advanceCompletedRounds()
+        return matches()
+    }
+
+    fun nextUpcomingMatch(): StudioMatch? = matches().firstOrNull { it.state == "UPCOMING" }
 
     fun setMatchState(id: String, state: String) {
         saveMatches(matches().map { if (it.id == id) it.copy(state = state) else it })
     }
 
     fun updateScore(id: String, scoreA: Int, scoreB: Int) {
-        saveMatches(matches().map { if (it.id == id) it.copy(scoreA = scoreA.coerceIn(0, 99), scoreB = scoreB.coerceIn(0, 99)) else it })
+        saveMatches(matches().map {
+            if (it.id == id && it.state != "COMPLETED")
+                it.copy(scoreA = scoreA.coerceIn(0, 99), scoreB = scoreB.coerceIn(0, 99))
+            else it
+        })
     }
 
     fun finishMatchAndAdvance(id: String, scoreA: Int, scoreB: Int): String? {
         if (scoreA == scoreB) return null
         val current = matches().firstOrNull { it.id == id } ?: return null
+        if (current.state == "COMPLETED") return current.winnerId
         val winner = if (scoreA > scoreB) current.playerAId else current.playerBId
-        val updated = matches().map {
-            if (it.id == id) it.copy(state = "COMPLETED", scoreA = scoreA, scoreB = scoreB, winnerId = winner) else it
-        }
-        saveMatches(updated)
-        val roundNumber = Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
-            .find(current.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-        val roundPrefix = "BABAK $roundNumber"
-        val thisRound = updated.filter { it.eventName.startsWith(roundPrefix, ignoreCase = true) }
-        if (thisRound.isNotEmpty() && thisRound.all { it.state == "COMPLETED" }) {
-            val winners = thisRound.mapNotNull { it.winnerId }
-            if (winners.size == 1) {
-                prefs.edit().putString("champion_id", winners.first()).apply()
-            } else if (winners.size >= 2) {
-                val nextPrefix = "BABAK ${roundNumber + 1}"
-                if (updated.none { it.eventName.startsWith(nextPrefix, ignoreCase = true) }) {
-                    winners.chunked(2).forEachIndexed { index, pair ->
-                        if (pair.size == 2) saveMatch(pair[0], pair[1], "$nextPrefix • MATCH ${index + 1}")
-                    }
-                }
-            }
-        }
+        if (winner.isBlank()) return null
+        saveMatches(matches().map {
+            if (it.id == id) it.copy(state = "COMPLETED", scoreA = scoreA.coerceIn(0,99),
+                scoreB = scoreB.coerceIn(0,99), winnerId = winner) else it
+        })
+        advanceCompletedRounds()
         return winner
     }
 
-    fun deleteMatch(id: String) {
-        saveMatches(matches().filterNot { it.id == id })
+    /** Builds exactly one next round after every match in the current round is complete. */
+    private fun advanceCompletedRounds() {
+        var safety = 0
+        while (safety++ < 10) {
+            val all = matches()
+            val roundNumbers = all.mapNotNull {
+                Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }
+            val currentRound = roundNumbers.maxOrNull() ?: return
+            val prefix = "BABAK $currentRound"
+            val current = all.filter { it.eventName.startsWith(prefix, true) }
+            if (current.isEmpty() || current.any { it.state != "COMPLETED" }) return
+            val winners = current.sortedBy {
+                Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            }.mapNotNull { it.winnerId?.takeIf(String::isNotBlank) }
+            if (winners.size == 1) {
+                prefs.edit().putString("champion_id", winners.first()).apply()
+                return
+            }
+            if (winners.size < 2) return
+            val nextPrefix = "BABAK ${currentRound + 1}"
+            if (all.any { it.eventName.startsWith(nextPrefix, true) }) return
+            val next = mutableListOf<StudioMatch>()
+            for (i in winners.indices step 2) {
+                val a = winners[i]
+                val b = winners.getOrNull(i + 1) ?: ""
+                val bye = b.isBlank()
+                next.add(StudioMatch(UUID.randomUUID().toString(), a, b,
+                    "$nextPrefix • MATCH ${i / 2 + 1}", if (bye) "COMPLETED" else "UPCOMING",
+                    winnerId = if (bye) a else null))
+            }
+            saveMatches(all + next)
+            // Loop again so rounds consisting entirely of BYEs auto-resolve.
+        }
     }
 
-    fun deleteAllMatches() {
-        saveMatches(emptyList())
-    }
+    fun championId(): String? = prefs.getString("champion_id", null)
+
+    fun deleteMatch(id: String) { saveMatches(matches().filterNot { it.id == id }) }
+    fun deleteAllMatches() { saveMatches(emptyList()); prefs.edit().remove("champion_id").apply() }
 
     private fun savePlayers(items: List<StudioPlayer>) {
-        val array = JSONArray()
-        items.forEach { p ->
-            array.put(JSONObject().put("id", p.id).put("name", p.name).put("photo", p.photoUri ?: ""))
-        }
-        prefs.edit().putString("players", array.toString()).apply()
+        val a = JSONArray()
+        items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("photo", it.photoUri ?: "")) }
+        prefs.edit().putString("players", a.toString()).apply()
     }
 
     private fun saveMatches(items: List<StudioMatch>) {
-        val array = JSONArray()
+        val a = JSONArray()
         items.forEach { m ->
-            array.put(JSONObject().put("id", m.id).put("a", m.playerAId).put("b", m.playerBId)
-                .put("event", m.eventName).put("state", m.state).put("scoreA", m.scoreA).put("scoreB", m.scoreB).put("winner", m.winnerId ?: ""))
+            a.put(JSONObject().put("id", m.id).put("a", m.playerAId).put("b", m.playerBId)
+                .put("event", m.eventName).put("state", m.state).put("scoreA", m.scoreA)
+                .put("scoreB", m.scoreB).put("winner", m.winnerId ?: ""))
         }
-        prefs.edit().putString("matches", array.toString()).apply()
+        prefs.edit().putString("matches", a.toString()).apply()
     }
 }
