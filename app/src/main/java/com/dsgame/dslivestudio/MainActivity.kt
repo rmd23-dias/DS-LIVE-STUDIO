@@ -328,6 +328,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     @Volatile private var latestJpeg: ByteArray? = null
     private val cameraFrameLock = Any()
     @Volatile private var latestCameraFrame: Bitmap? = null
+    @Volatile private var lastProcessedCameraTimestampNs: Long = 0L
     @Volatile private var remoteActive = false
     @Volatile private var remoteActive3 = false
     @Volatile private var lastRemoteFrame2 = 0L
@@ -485,7 +486,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         root.addView(header)
         dashboardRoot = root
         previewView = PreviewView(this).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
         }
         previewFrame = FrameLayout(this).apply { clipChildren = false }
         previewFrame.addView(previewView, FrameLayout.LayoutParams(
@@ -2351,34 +2352,43 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     .build().also { analysis ->
                         analysis.setAnalyzer(cameraExecutor) { image ->
                             try {
-                                if (networkServer != null) latestJpeg = imageProxyToJpeg(image)
-                                if (isLiveStreaming || isCompositedRecording) {
+                                // Limit expensive conversion to 15 fps; native CameraX preview stays smooth.
+                                val timestamp = image.imageInfo.timestamp
+                                if (timestamp - lastProcessedCameraTimestampNs < 66_000_000L) {
+                                    return@setAnalyzer
+                                }
+                                lastProcessedCameraTimestampNs = timestamp
+                                val needsNetworkFrame = networkServer != null
+                                val needsProgramFrame = isLiveStreaming || isCompositedRecording
+                                if (needsNetworkFrame || needsProgramFrame) {
+                                    // Encode once, then share the JPEG with LAN and the compositor.
                                     val jpeg = imageProxyToJpeg(image)
-                                    val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-                                    if (decoded != null) {
-                                        val metadataDegrees = image.imageInfo.rotationDegrees
-                                        val matrix = android.graphics.Matrix().apply { postRotate(metadataDegrees.toFloat()) }
-                                        var oriented: Bitmap = decoded
-                                        if (metadataDegrees != 0) {
-                                            val rotated = Bitmap.createBitmap(
-                                                decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                                            )
-                                            if (rotated !== decoded) decoded.recycle()
-                                            oriented = rotated
-                                        }
-                                        val wantsPortrait = cameraOutputOrientation == "PORTRAIT"
-                                        val isPortrait = oriented.height > oriented.width
-                                        val mustRotate = cameraOutputOrientation != "AUTO" && wantsPortrait != isPortrait
-                                        if (mustRotate) {
-                                            val correction = android.graphics.Matrix().apply { postRotate(90f) }
-                                            val corrected = Bitmap.createBitmap(oriented, 0, 0, oriented.width, oriented.height, correction, true)
-                                            if (corrected !== oriented) oriented.recycle()
-                                            oriented = corrected
-                                        }
-                                        synchronized(cameraFrameLock) {
-                                            val previous = latestCameraFrame
-                                            latestCameraFrame = oriented
-                                            if (previous != null && previous !== oriented && !previous.isRecycled) previous.recycle()
+                                    if (needsNetworkFrame) latestJpeg = jpeg
+                                    if (needsProgramFrame) {
+                                        val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+                                        if (decoded != null) {
+                                            val metadataDegrees = image.imageInfo.rotationDegrees
+                                            val matrix = android.graphics.Matrix().apply { postRotate(metadataDegrees.toFloat()) }
+                                            var oriented: Bitmap = decoded
+                                            if (metadataDegrees != 0) {
+                                                val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                                                if (rotated !== decoded) decoded.recycle()
+                                                oriented = rotated
+                                            }
+                                            val wantsPortrait = cameraOutputOrientation == "PORTRAIT"
+                                            val isPortrait = oriented.height > oriented.width
+                                            val mustRotate = cameraOutputOrientation != "AUTO" && wantsPortrait != isPortrait
+                                            if (mustRotate) {
+                                                val correction = android.graphics.Matrix().apply { postRotate(90f) }
+                                                val corrected = Bitmap.createBitmap(oriented, 0, 0, oriented.width, oriented.height, correction, true)
+                                                if (corrected !== oriented) oriented.recycle()
+                                                oriented = corrected
+                                            }
+                                            synchronized(cameraFrameLock) {
+                                                val previous = latestCameraFrame
+                                                latestCameraFrame = oriented
+                                                if (previous != null && previous !== oriented && !previous.isRecycled) previous.recycle()
+                                            }
                                         }
                                     }
                                 }
