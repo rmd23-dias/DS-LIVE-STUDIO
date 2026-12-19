@@ -137,16 +137,42 @@ class CameraActivity : AppCompatActivity() {
             } catch(e:Exception) { status.text="Kamera gagal: ${e.localizedMessage}" }
         },ContextCompat.getMainExecutor(this))
     }
+    // Convert YUV_420_888 using each plane's row/pixel stride. Do not copy the
+    // padded Y plane wholesale: that shifts chroma and can corrupt/slow JPEG frames.
     private fun toJpeg(image:ImageProxy):ByteArray {
-        val y=image.planes[0].buffer; val u=image.planes[1].buffer; val v=image.planes[2].buffer
-        val ySize=y.remaining(); val uSize=u.remaining(); val vSize=v.remaining()
-        val nv21=ByteArray(ySize+uSize+vSize); y.get(nv21,0,ySize)
-        val row=image.planes[1].rowStride; val pixel=image.planes[1].pixelStride
-        var pos=ySize
-        val ub=ByteArray(uSize); u.get(ub); val vb=ByteArray(vSize); v.get(vb)
-        for(r in 0 until image.height/2) for(c in 0 until image.width/2) { val idx=r*row+c*pixel; if(idx<vb.size && idx<ub.size){nv21[pos++]=vb[idx];nv21[pos++]=ub[idx]} }
-        val out=ByteArrayOutputStream()
-        YuvImage(nv21,ImageFormat.NV21,image.width,image.height,null).compressToJpeg(Rect(0,0,image.width,image.height),65,out)
+        val width = image.width
+        val height = image.height
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val nv21 = ByteArray(width * height * 3 / 2)
+        val yBuffer = yPlane.buffer.duplicate()
+        var output = 0
+        for (row in 0 until height) {
+            val rowStart = row * yPlane.rowStride
+            if (yPlane.pixelStride == 1) {
+                yBuffer.position(rowStart)
+                yBuffer.get(nv21, output, width)
+                output += width
+            } else {
+                for (col in 0 until width) {
+                    nv21[output++] = yBuffer.get(rowStart + col * yPlane.pixelStride)
+                }
+            }
+        }
+        val uBuffer = uPlane.buffer.duplicate()
+        val vBuffer = vPlane.buffer.duplicate()
+        for (row in 0 until height / 2) {
+            val uRow = row * uPlane.rowStride
+            val vRow = row * vPlane.rowStride
+            for (col in 0 until width / 2) {
+                nv21[output++] = vBuffer.get(vRow + col * vPlane.pixelStride)
+                nv21[output++] = uBuffer.get(uRow + col * uPlane.pixelStride)
+            }
+        }
+        val out = ByteArrayOutputStream(width * height / 3)
+        YuvImage(nv21, ImageFormat.NV21, width, height, null)
+            .compressToJpeg(Rect(0, 0, width, height), 60, out)
         return out.toByteArray()
     }
     private fun toggleConnect() {
