@@ -1500,6 +1500,34 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
 
+    private fun refreshTournamentBracket() {
+        val matches = playerMatchLibrary.matches()
+        val players = playerMatchLibrary.players().associateBy { it.id }
+        fun playerName(id: String?) = id?.let { players[it]?.name } ?: "MENUNGGU"
+        fun liveWinner(match: StudioMatch): String {
+            val winnerId = match.winnerId
+            if (match.state == "COMPLETED" && winnerId != null) return playerName(winnerId)
+            return when {
+                match.scoreA > match.scoreB -> playerName(match.playerAId)
+                match.scoreB > match.scoreA -> playerName(match.playerBId)
+                else -> "MENUNGGU"
+            }
+        }
+        val round1 = matches.filter { it.eventName.startsWith("BABAK 1", true) }
+            .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
+        tournamentBracket.players = Array(8) { i ->
+            val match = round1.getOrNull(i / 2)
+            if (match == null) "BYE" else playerName(if (i % 2 == 0) match.playerAId else match.playerBId)
+        }
+        tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
+        val round2 = matches.filter { it.eventName.startsWith("BABAK 2", true) }.sortedBy { it.eventName }
+        tournamentBracket.semifinalWinners = Array(2) { i -> round2.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
+        val finals = matches.filter { it.eventName.startsWith("BABAK 3", true) }
+        tournamentBracket.champion = finals.firstOrNull { it.state == "COMPLETED" && it.winnerId != null }
+            ?.winnerId?.let { playerName(it) } ?: "FINAL BELUM"
+        tournamentBracket.invalidate()
+    }
+
     private fun persistMatchScores() {
         getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
             .putInt("scene_score_a", sceneGraphics.scoreA)
@@ -1512,6 +1540,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         else sceneGraphics.scoreB = (sceneGraphics.scoreB + delta).coerceIn(0, 99)
         persistMatchScores()
         selectedMatchId?.let { playerMatchLibrary.updateScore(it, sceneGraphics.scoreA, sceneGraphics.scoreB) }
+        refreshTournamentBracket()
         status.text = "SKOR ${sceneGraphics.teamA}: ${sceneGraphics.scoreA}  •  ${sceneGraphics.teamB}: ${sceneGraphics.scoreB}"
     }
 
@@ -1528,6 +1557,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     Toast.makeText(this, "Skor seri belum bisa menentukan pemenang. Ubah skor atau gunakan hasil seri manual.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
+                refreshTournamentBracket()
                 selectedMatchId = null
                 sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
                 sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
@@ -1549,6 +1579,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun startNextMatch() {
+        refreshTournamentBracket()
         val nextMatch = playerMatchLibrary.matches().firstOrNull { it.state == "UPCOMING" }
         if (nextMatch != null) {
             showSavedMatchPicker()
@@ -1648,7 +1679,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 tournamentBracket.quarterWinners = arrayOf("MATCH 1", "MATCH 2", "MATCH 3", "MATCH 4")
                 tournamentBracket.semifinalWinners = arrayOf("SEMI 1", "SEMI 2")
                 tournamentBracket.titleText = "DS GAME • TURNAMEN"
-                tournamentBracket.invalidate()
+                refreshTournamentBracket()
                 if (roster.size >= 2) {
                     sceneGraphics.teamA = roster[0].name; sceneGraphics.teamB = roster[1].name
                     playerAUri = roster[0].photoUri?.let { Uri.parse(it) }; playerBUri = roster[1].photoUri?.let { Uri.parse(it) }
@@ -1773,6 +1804,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             sceneGraphics.scoreB = match.scoreB
                             persistMatchScores()
                             playerMatchLibrary.setMatchState(match.id, "SELECTED")
+                            refreshTournamentBracket()
                             applyScene("VS PLAYER")
                             status.text = "MATCH DIPILIH • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
                         }
