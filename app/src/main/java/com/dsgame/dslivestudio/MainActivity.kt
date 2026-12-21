@@ -1651,7 +1651,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 val third = playerNames[podium.third] ?: "Belum tersedia"
                 AlertDialog.Builder(this)
                     .setTitle("TURNAMEN SELESAI")
-                    .setMessage("JUARA 1: $first\\nJUARA 2: $second\\nJUARA 3: $third")
+                    .setMessage("JUARA 1: $first\nJUARA 2: $second\nJUARA 3: $third")
                     .setPositiveButton("LIHAT HASIL") { _, _ -> applyScene("HASIL") }
                     .setNegativeButton("TUTUP", null)
                     .show()
