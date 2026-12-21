@@ -1569,8 +1569,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 persistMatchScores()
                 val matchId = selectedMatchId
                 val winnerId = matchId?.let { playerMatchLibrary.finishMatchAndAdvance(it, sceneGraphics.scoreA, sceneGraphics.scoreB) }
-                if (matchId != null && winnerId == null && sceneGraphics.scoreA == sceneGraphics.scoreB) {
-                    Toast.makeText(this, "Skor seri belum bisa menentukan pemenang. Ubah skor atau gunakan hasil seri manual.", Toast.LENGTH_LONG).show()
+                if (matchId != null && winnerId == null) {
+                    val message = if (sceneGraphics.scoreA == sceneGraphics.scoreB)
+                        "Skor seri belum dapat menentukan pemenang. Ubah skor sebelum mengakhiri match."
+                    else "Match tidak berhasil disimpan. Periksa kembali daftar pertandingan, lalu coba lagi."
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 refreshTournamentBracket()
@@ -1839,7 +1842,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         val labels = matches.map { match ->
-            "${match.eventName} • ${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: "Player 2"} • ${when (match.state) { "SELECTED" -> "SEDANG DIPILIH"; "UPCOMING" -> "BELUM DIMULAI"; "COMPLETED" -> "SELESAI"; else -> match.state }}"
+            "${match.eventName} • ${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: if (match.playerBId.isBlank()) "BYE" else "Player 2"} • ${when (match.state) { "SELECTED" -> "SEDANG DIPILIH"; "UPCOMING" -> "BELUM DIMULAI"; "COMPLETED" -> "SELESAI"; else -> match.state }}"
         }.toTypedArray()
         AlertDialog.Builder(this).setTitle("DAFTAR MATCH • pilih untuk tindakan")
             .setItems(labels) { _, index ->
@@ -1879,7 +1882,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
                             sceneGraphics.scoreA = 0
                             sceneGraphics.scoreB = 0
-                            persistMatchScores()
+                            // Do not persist this temporary zero against the previously selected match.
                             getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
                                 .putString("scene_team_a", sceneGraphics.teamA)
                                 .putString("scene_team_b", sceneGraphics.teamB)
