@@ -1700,31 +1700,34 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
 
+    private fun showTournamentTypeMenu() {
+        val options = arrayOf(
+            "SINGLE ELIMINATION",
+            "DOUBLE ELIMINATION • SEGERA HADIR",
+            "ROUND ROBIN • SEGERA HADIR"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("DS TOURNAMENT • PILIH JENIS")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showTournamentEditor()
+                    1 -> AlertDialog.Builder(this).setTitle("DOUBLE ELIMINATION")
+                        .setMessage("Halaman khusus Winners Bracket dan Losers Bracket sedang disiapkan. Belum bisa digunakan.")
+                        .setPositiveButton("OK", null).show()
+                    2 -> AlertDialog.Builder(this).setTitle("ROUND ROBIN")
+                        .setMessage("Halaman khusus jadwal dan klasemen Round Robin sedang disiapkan. Belum bisa digunakan.")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
     private fun showTournamentEditor() {
         val prefs = getSharedPreferences("ds_live_tournament", MODE_PRIVATE)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        root.addView(TextView(this).apply { text = "EDITOR BAGAN • JENIS TURNAMEN / NAMA / FOTO / JUMLAH PESERTA"; textSize = 17f; setTextColor(Color.CYAN) })
+        root.addView(TextView(this).apply { text = "SINGLE ELIMINATION • EDITOR PESERTA DAN BAGAN"; textSize = 17f; setTextColor(Color.CYAN) })
         val supportedTournamentType = "SINGLE_ELIMINATION"
-        val tournamentTypeLabel = TextView(this).apply {
-            text = "JENIS TURNAMEN: SINGLE ELIMINATION (tersedia)"
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(10), 0, dp(6))
-        }
-        root.addView(tournamentTypeLabel)
-        root.addView(makeButton("PILIH JENIS TURNAMEN") {
-            AlertDialog.Builder(this).setTitle("JENIS TURNAMEN")
-                .setItems(arrayOf("Single Elimination • Tersedia", "Double Elimination • Belum tersedia", "Round Robin • Belum tersedia")) { _, which ->
-                    if (which == 0) {
-                        tournamentTypeLabel.text = "JENIS TURNAMEN: SINGLE ELIMINATION (tersedia)"
-                    } else {
-                        val type = if (which == 1) "DOUBLE ELIMINATION" else "ROUND ROBIN"
-                        AlertDialog.Builder(this).setTitle(type + " BELUM TERSEDIA")
-                            .setMessage("Jenis ini belum didukung oleh mesin bagan dan perhitungan hasil. Pilihan tidak akan disimpan agar bagan tidak salah.")
-                            .setPositiveButton("OK", null).show()
-                    }
-                }.setNegativeButton("BATAL", null).show()
-        })
         val count = EditText(this).apply { hint = "Jumlah peserta 2–128"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("count", 8).coerceAtLeast(2).toString()) }
         root.addView(count)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -3087,7 +3090,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val matchActions = listOf(
             "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
-            "EDITOR BAGAN • NAMA / FOTO / JUMLAH PESERTA" to { showTournamentEditor() },
+            "JENIS TURNAMEN • PILIH MODE" to { showTournamentTypeMenu() },
             "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
             "BAGAN • POSISI KIRI / KANAN" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END; tournamentBracket.layoutParams = lp; status.text = "Posisi bagan diperbarui" },
             "BAGAN • UKURAN NORMAL / BESAR" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; val big = lp.width < dp(500); lp.width = dp(if (big) 560 else 420); lp.height = dp(if (big) 315 else 240); tournamentBracket.layoutParams = lp; status.text = if (big) "Bagan ukuran besar" else "Bagan ukuran normal" },
