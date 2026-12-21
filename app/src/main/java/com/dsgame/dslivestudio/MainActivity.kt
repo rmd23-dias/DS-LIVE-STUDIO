@@ -337,6 +337,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private var remoteThread3: Thread? = null
     private val playerMatchLibrary by lazy { PlayerMatchLibrary(this) }
     private var selectedMatchId: String? = null
+        set(value) {
+            field = value
+            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                .putString("selected_match_id", value).apply()
+        }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -447,6 +452,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selectedMatchId = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
+            .getString("selected_match_id", null)
         cameraExecutor = Executors.newSingleThreadExecutor()
         sceneTransitionMode = getSharedPreferences("ds_live_studio", MODE_PRIVATE)
             .getString("scene_transition", "FADE") ?: "FADE"
