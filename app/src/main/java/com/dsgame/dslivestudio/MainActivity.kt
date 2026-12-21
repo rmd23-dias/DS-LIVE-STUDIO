@@ -1744,7 +1744,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         refreshTournamentBracket()
                         val podium = playerMatchLibrary.podiumIds()
                         val ids = listOf(podium.first, podium.second, podium.third)
-                        val labels = ids.mapIndexed { index, id -> (index + 1).toString() + ". " + (id?.let { playerName(it) } ?: "BELUM DITENTUKAN") }
+                        val playerNames = playerMatchLibrary.players().associate { it.id to it.name }
+                        val labels = ids.mapIndexed { index, id ->
+                            (index + 1).toString() + ". " + (id?.let { playerNames[it] } ?: "BELUM DITENTUKAN")
+                        }
                         AlertDialog.Builder(this).setTitle("HASIL SINGLE ELIMINATION")
                             .setMessage(labels.joinToString("\n"))
                             .setPositiveButton("OK", null).show()
