@@ -314,6 +314,34 @@ class PlayerMatchLibrary(context: Context) {
         }
     }
 
+    fun tournamentHistoryDetails(displayIndex: Int): String? {
+        val history = try { JSONArray(prefs.getString("tournament_history", "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        val index = history.length() - 1 - displayIndex
+        val item = history.optJSONObject(index) ?: return null
+        val playersArray = item.optJSONArray("players") ?: JSONArray()
+        val names = mutableMapOf<String, String>()
+        for (i in 0 until playersArray.length()) {
+            val player = playersArray.optJSONObject(i) ?: continue
+            names[player.optString("id")] = player.optString("name", "Pemain")
+        }
+        fun playerName(id: String): String = names[id].orEmpty().ifBlank { "—" }
+        val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(item.optLong("archivedAt")))
+        val podium = listOf("champion" to "JUARA 1", "second" to "JUARA 2", "third" to "JUARA 3")
+            .joinToString("\\n") { (key, label) -> "$label: ${playerName(item.optString(key))}" }
+        val matches = item.optJSONArray("matches") ?: JSONArray()
+        val results = (0 until matches.length()).mapNotNull { i ->
+            val match = matches.optJSONObject(i) ?: return@mapNotNull null
+            val a = playerName(match.optString("a"))
+            val b = if (match.optString("b").isBlank()) "BYE" else playerName(match.optString("b"))
+            val winner = playerName(match.optString("winner"))
+            "${match.optString("event")} • $a vs $b • ${match.optInt("scoreA")}-${match.optInt("scoreB")} • ${match.optString("state")} ${if (winner != "—") "• Pemenang: $winner" else ""}"
+        }
+        return "Tanggal: $date\\n\\n$podium\\n\\nHASIL PERTANDINGAN\\n" +
+            if (results.isEmpty()) "Belum ada rincian pertandingan." else results.joinToString("\\n")
+    }
+
     fun deleteMatch(id: String) { saveMatches(matches().filterNot { it.id == id }) }
     fun deleteAllMatches() { saveMatches(emptyList()); prefs.edit().remove("champion_id").apply() }
 
