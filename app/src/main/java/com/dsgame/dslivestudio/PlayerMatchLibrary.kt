@@ -113,7 +113,16 @@ class PlayerMatchLibrary(context: Context) {
     }
 
     fun setMatchState(id: String, state: String) {
-        saveMatches(matches().map { if (it.id == id) it.copy(state = state) else it })
+        // Keep exactly one active selection. Releasing the previous selection
+        // prevents Next Match from reopening an older match.
+        saveMatches(matches().map { match ->
+            when {
+                match.id == id && match.state != "COMPLETED" -> match.copy(state = state)
+                state == "SELECTED" && match.state == "SELECTED" && match.id != id ->
+                    match.copy(state = "UPCOMING")
+                else -> match
+            }
+        })
     }
 
     fun updateScore(id: String, scoreA: Int, scoreB: Int) {
