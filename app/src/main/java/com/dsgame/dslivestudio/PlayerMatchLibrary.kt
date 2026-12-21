@@ -253,6 +253,67 @@ class PlayerMatchLibrary(context: Context) {
     }
 
 
+    /**
+     * Archives the current tournament snapshot before clearing the active bracket.
+     * Player profiles remain available; only the active match session is reset.
+     */
+    fun archiveCurrentTournament(): Boolean {
+        val currentMatches = matches()
+        if (currentMatches.isEmpty()) return false
+        val podium = podiumIds()
+        val playerMap = players().associateBy { it.id }
+        val referencedIds = currentMatches.flatMap { listOf(it.playerAId, it.playerBId, it.winnerId ?: "") }
+            .filter { it.isNotBlank() }.toSet() + listOfNotNull(podium.first, podium.second, podium.third)
+        val playerSnapshot = JSONArray()
+        referencedIds.forEach { id ->
+            val player = playerMap[id] ?: return@forEach
+            playerSnapshot.put(JSONObject().put("id", player.id).put("name", player.name)
+                .put("photo", player.photoUri ?: ""))
+        }
+        val matchSnapshot = JSONArray()
+        currentMatches.forEach { m ->
+            matchSnapshot.put(JSONObject().put("id", m.id).put("a", m.playerAId).put("b", m.playerBId)
+                .put("event", m.eventName).put("state", m.state).put("scoreA", m.scoreA)
+                .put("scoreB", m.scoreB).put("winner", m.winnerId ?: ""))
+        }
+        val archive = JSONObject()
+            .put("archivedAt", System.currentTimeMillis())
+            .put("champion", podium.first ?: "")
+            .put("second", podium.second ?: "")
+            .put("third", podium.third ?: "")
+            .put("players", playerSnapshot)
+            .put("matches", matchSnapshot)
+        val history = try { JSONArray(prefs.getString("tournament_history", "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        history.put(archive)
+        val bounded = JSONArray()
+        for (i in (history.length() - 30).coerceAtLeast(0) until history.length()) {
+            bounded.put(history.getJSONObject(i))
+        }
+        prefs.edit().putString("tournament_history", bounded.toString())
+            .putString("matches", "[]").remove("champion_id").apply()
+        return true
+    }
+
+    fun tournamentHistoryLabels(): List<String> {
+        val history = try { JSONArray(prefs.getString("tournament_history", "[]") ?: "[]") }
+            catch (_: Exception) { JSONArray() }
+        return (history.length() - 1 downTo 0).mapNotNull { i ->
+            val item = history.optJSONObject(i) ?: return@mapNotNull null
+            val players = item.optJSONArray("players") ?: JSONArray()
+            val names = (0 until players.length()).mapNotNull { index ->
+                players.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+            val championId = item.optString("champion")
+            val championName = (0 until players.length()).mapNotNull { index ->
+                players.optJSONObject(index)?.takeIf { it.optString("id") == championId }?.optString("name")
+            }.firstOrNull().orEmpty().ifBlank { "Belum ada juara" }
+            val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(item.optLong("archivedAt")))
+            "$date • ${names.size} peserta • Juara 1: $championName"
+        }
+    }
+
     fun deleteMatch(id: String) { saveMatches(matches().filterNot { it.id == id }) }
     fun deleteAllMatches() { saveMatches(emptyList()); prefs.edit().remove("champion_id").apply() }
 
