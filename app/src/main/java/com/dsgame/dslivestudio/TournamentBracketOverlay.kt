@@ -25,7 +25,21 @@ class TournamentBracketOverlay(context: Context) : View(context) {
         p.color=color; c.drawRoundRect(RectF(l,t,r,b),radius,radius,p)
     }
     private fun label(c:Canvas,s:String,x:Float,y:Float,size:Float,color:Int,align:Paint.Align=Paint.Align.LEFT) {
-        p.color=color;p.textSize=size;p.textAlign=align;c.drawText(s.take(27),x,y,p)
+        p.color=color;p.textSize=size;p.textAlign=align;c.drawText(s,x,y,p)
+    }
+    private fun fitLabel(c: Canvas, value: String, x: Float, y: Float, maxWidth: Float,
+                          size: Float, minSize: Float, color: Int) {
+        p.color = color
+        p.textAlign = Paint.Align.LEFT
+        var text = value
+        p.textSize = size
+        while (text.length > 2 && p.measureText(text) > maxWidth && p.textSize > minSize) {
+            p.textSize -= 1f
+        }
+        while (text.length > 2 && p.measureText(text) > maxWidth) {
+            text = text.dropLast(2) + "…"
+        }
+        c.drawText(text, x, y, p)
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -33,7 +47,7 @@ class TournamentBracketOverlay(context: Context) : View(context) {
         val save=canvas.save();canvas.scale(sx,sy)
         panel(canvas,22f,24f,1258f,696f,0xD9091428.toInt(),18f)
         panel(canvas,36f,38f,1244f,48f,0xFF00B7FF.toInt(),4f)
-        label(canvas,titleText.uppercase(),640f,91f,28f,Color.WHITE,Paint.Align.CENTER)
+        label(canvas,titleText.uppercase(),640f,96f,40f,Color.WHITE,Paint.Align.CENTER)
         val cyan=0xFF39D8FF.toInt(); val white=Color.WHITE
         val rounds=bracketRounds
         if(rounds.isEmpty()) {
@@ -41,7 +55,7 @@ class TournamentBracketOverlay(context: Context) : View(context) {
         } else {
             val count=rounds.size.coerceAtMost(7)
             val colW=1160f/count
-            val top=125f
+            val top=145f
             val rowsMax=16
             for(r in 0 until count) {
                 val x=60f+r*colW
@@ -50,25 +64,25 @@ class TournamentBracketOverlay(context: Context) : View(context) {
                     r==count-2 -> "SEMI FINAL"
                     else -> "BABAK ${r+1}"
                 }
-                label(canvas,roundName,x+colW/2,top,15f,cyan,Paint.Align.CENTER)
+                label(canvas,roundName,x+colW/2,top,23f,cyan,Paint.Align.CENTER)
                 val entries=rounds[r]
                 val shown=entries.take(rowsMax)
-                val rowH=if(shown.isEmpty()) 28f else (500f/shown.size).coerceIn(24f,34f)
+                val rowH=if(shown.isEmpty()) 34f else (420f/shown.size).coerceIn(26f,50f)
                 shown.forEachIndexed { i, text ->
                     val y=top+18f+i*rowH
                     panel(canvas,x,y,x+colW-8f,y+rowH-3f,
                         if(text.contains("→") && !text.endsWith("MENUNGGU")) 0xCC126047.toInt() else 0xCC123B65.toInt(),5f)
-                    label(canvas,text,x+6f,y+rowH*0.68f,if(count>5) 10f else 12f,white)
+                    fitLabel(canvas,text,x+9f,y+rowH*0.68f,colW-28f,(rowH*0.62f).coerceIn(17f,29f),15f,white)
                 }
-                if(entries.size>rowsMax) label(canvas,"+ ${entries.size-rowsMax} pertandingan",x+colW/2,top+18f+rowsMax*rowH+12f,11f,cyan,Paint.Align.CENTER)
-                if(entries.isEmpty()) label(canvas,"MENUNGGU",x+colW/2,top+55f,12f,white,Paint.Align.CENTER)
+                if(entries.size>rowsMax) label(canvas,"+ ${entries.size-rowsMax} pertandingan",x+colW/2,top+18f+rowsMax*rowH+15f,17f,cyan,Paint.Align.CENTER)
+                if(entries.isEmpty()) label(canvas,"MENUNGGU",x+colW/2,top+65f,20f,white,Paint.Align.CENTER)
             }
         }
         panel(canvas,930f,575f,1210f,615f,0xEEB68118.toInt(),7f)
-        label(canvas,"JUARA 1  ${champion}",1070f,600f,14f,white,Paint.Align.CENTER)
+        label(canvas,"JUARA 1  ${champion}",1070f,601f,19f,white,Paint.Align.CENTER)
         panel(canvas,930f,620f,1210f,657f,0xCC8B2038.toInt(),7f)
-        label(canvas,"JUARA 2  ${runnerUp}",1070f,644f,12f,white,Paint.Align.CENTER)
-        label(canvas,"JUARA 3  ${thirdPlace}",640f,675f,14f,0xFF7CFFB5.toInt(),Paint.Align.CENTER)
+        label(canvas,"JUARA 2  ${runnerUp}",1070f,646f,17f,white,Paint.Align.CENTER)
+        label(canvas,"JUARA 3  ${thirdPlace}",640f,681f,18f,0xFF7CFFB5.toInt(),Paint.Align.CENTER)
         canvas.restoreToCount(save)
     }
 }
