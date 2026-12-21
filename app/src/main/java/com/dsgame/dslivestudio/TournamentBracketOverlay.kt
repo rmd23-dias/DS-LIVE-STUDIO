@@ -56,7 +56,7 @@ class TournamentBracketOverlay(context: Context) : View(context) {
             val count=rounds.size.coerceAtMost(7)
             val colW=1160f/count
             val top=145f
-            val rowsMax=16
+            val rowsMax=24
             for(r in 0 until count) {
                 val x=60f+r*colW
                 val roundName=when {
@@ -67,14 +67,20 @@ class TournamentBracketOverlay(context: Context) : View(context) {
                 label(canvas,roundName,x+colW/2,top,23f,cyan,Paint.Align.CENTER)
                 val entries=rounds[r]
                 val shown=entries.take(rowsMax)
-                val rowH=if(shown.isEmpty()) 34f else (420f/shown.size).coerceIn(26f,50f)
+                // Compact dense rounds while keeping every rendered match inside the column.
+                val availableHeight = 445f
+                val rowH=if(shown.isEmpty()) 34f else (availableHeight/shown.size).coerceIn(17f,50f)
                 shown.forEachIndexed { i, text ->
                     val y=top+18f+i*rowH
                     panel(canvas,x,y,x+colW-8f,y+rowH-3f,
                         if(text.contains("→") && !text.endsWith("MENUNGGU")) 0xCC126047.toInt() else 0xCC123B65.toInt(),5f)
-                    fitLabel(canvas,text,x+9f,y+rowH*0.68f,colW-28f,(rowH*0.62f).coerceIn(17f,29f),15f,white)
+                    val fontSize = (rowH*0.58f).coerceIn(12f,29f)
+                    fitLabel(canvas,text,x+9f,y+rowH*0.68f,colW-28f,fontSize,10f,white)
                 }
-                if(entries.size>rowsMax) label(canvas,"+ ${entries.size-rowsMax} pertandingan",x+colW/2,top+18f+rowsMax*rowH+15f,17f,cyan,Paint.Align.CENTER)
+                if(entries.size>rowsMax) {
+                    label(canvas,"+ ${entries.size-rowsMax} LAGI",x+colW/2,top+18f+rowsMax*rowH+14f,16f,cyan,Paint.Align.CENTER)
+                    label(canvas,"TAMPIL ${rowsMax}/${entries.size}",x+colW/2,top+18f+rowsMax*rowH+32f,12f,white,Paint.Align.CENTER)
+                }
                 if(entries.isEmpty()) label(canvas,"MENUNGGU",x+colW/2,top+65f,20f,white,Paint.Align.CENTER)
             }
         }
