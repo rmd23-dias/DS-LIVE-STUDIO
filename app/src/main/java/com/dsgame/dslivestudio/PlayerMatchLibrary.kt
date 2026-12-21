@@ -192,7 +192,13 @@ class PlayerMatchLibrary(context: Context) {
                     if (m.winnerId == m.playerAId) m.playerBId.takeIf { it.isNotBlank() }
                     else if (m.winnerId == m.playerBId) m.playerAId.takeIf { it.isNotBlank() } else null
                 }
-                if (losers.size == 2) next.add(StudioMatch(UUID.randomUUID().toString(), losers[0], losers[1], "JUARA 3 • MATCH 1", "UPCOMING"))
+                if (losers.size == 2) {
+                    next.add(StudioMatch(UUID.randomUUID().toString(), losers[0], losers[1], "JUARA 3 • MATCH 1", "UPCOMING"))
+                } else if (losers.size == 1) {
+                    // In a three-player bracket, the sole non-final loser is
+                    // automatically third; there is no second player for a bronze match.
+                    next.add(StudioMatch(UUID.randomUUID().toString(), losers[0], "", "JUARA 3 • OTOMATIS", "COMPLETED", winnerId = losers[0]))
+                }
             }
             saveMatches(all + next)
             // Loop again so rounds consisting entirely of BYEs auto-resolve.
