@@ -1900,10 +1900,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         val podium = playerMatchLibrary.podiumIds()
-        val names = playerMatchLibrary.players().associate { it.id to it.name }
+        val playerMap = playerMatchLibrary.players().associateBy { it.id }
+        val names = playerMap.mapValues { it.value.name }
         val first = podium.first?.let { names[it] } ?: "BELUM DITENTUKAN"
         val second = podium.second?.let { names[it] } ?: "BELUM DITENTUKAN"
         val third = podium.third?.let { names[it] } ?: "BELUM DITENTUKAN"
+        fun loadPodiumPhoto(playerId: String?): Bitmap? {
+            val photoUri = playerId?.let { playerMap[it]?.photoUri } ?: return null
+            return try {
+                contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { null }
+        }
         if (podium.first == null || podium.second == null) {
             Toast.makeText(this, "Data juara 1 dan 2 belum lengkap.", Toast.LENGTH_LONG).show()
             return
@@ -1911,6 +1918,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         sceneGraphics.podiumFirst = first
         sceneGraphics.podiumSecond = second
         sceneGraphics.podiumThird = third
+        sceneGraphics.podiumFirstImage = loadPodiumPhoto(podium.first)
+        sceneGraphics.podiumSecondImage = loadPodiumPhoto(podium.second)
+        sceneGraphics.podiumThirdImage = loadPodiumPhoto(podium.third)
         sceneGraphics.headline = "HASIL TURNAMEN • SINGLE ELIMINATION"
         applyScene("PODIUM")
         status.text = "PODIUM TURNAMEN DITAMPILKAN • JUARA 1: $first • JUARA 2: $second • JUARA 3: $third"
