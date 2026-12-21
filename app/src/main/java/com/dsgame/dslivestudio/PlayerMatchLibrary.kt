@@ -182,9 +182,18 @@ class PlayerMatchLibrary(context: Context) {
 
     fun championId(): String? = prefs.getString("champion_id", null)
 
+    /** Podium is shown only after the actual one-match final is completed. */
     fun podiumIds(): Triple<String?, String?, String?> {
         val all = matches()
-        val finalMatch = all.filter { it.eventName.startsWith("BABAK ", true) && it.state == "COMPLETED" && it.playerAId.isNotBlank() && it.playerBId.isNotBlank() }.maxByOrNull { match -> Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1 }
+        val champion = championId()?.takeIf(String::isNotBlank)
+        val rounds = all.filter { it.eventName.startsWith("BABAK ", true) }
+            .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
+        val finalMatch = if (champion == null) null else rounds.values
+            .filter { round -> round.size == 1 }
+            .flatten()
+            .firstOrNull { it.state == "COMPLETED" && it.winnerId == champion &&
+                it.playerAId.isNotBlank() && it.playerBId.isNotBlank() }
         val thirdMatch = all.firstOrNull { it.eventName.startsWith("JUARA 3", true) && it.state == "COMPLETED" }
         fun loser(m: StudioMatch?): String? = m?.let {
             if (it.winnerId == it.playerAId) it.playerBId.takeIf(String::isNotBlank)
