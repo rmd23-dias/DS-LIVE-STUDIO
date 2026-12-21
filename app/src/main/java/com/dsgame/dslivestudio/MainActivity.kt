@@ -1621,6 +1621,34 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             status.text = "MATCH BERIKUTNYA • ${sceneGraphics.teamA} vs ${sceneGraphics.teamB}"
             return
         }
+        val tournamentChampion = playerMatchLibrary.championId()
+        val tournamentMatches = playerMatchLibrary.matches().any {
+            it.eventName.startsWith("BABAK ", true)
+        }
+        if (tournamentMatches) {
+            if (!tournamentChampion.isNullOrBlank()) {
+                val podium = playerMatchLibrary.podiumIds()
+                val playerNames = playerMatchLibrary.players().associate { it.id to it.name }
+                val first = playerNames[podium.first] ?: "Belum tersedia"
+                val second = playerNames[podium.second] ?: "Belum tersedia"
+                val third = playerNames[podium.third] ?: "Belum tersedia"
+                AlertDialog.Builder(this)
+                    .setTitle("TURNAMEN SELESAI")
+                    .setMessage("JUARA 1: $first\\nJUARA 2: $second\\nJUARA 3: $third")
+                    .setPositiveButton("LIHAT HASIL") { _, _ -> applyScene("HASIL") }
+                    .setNegativeButton("TUTUP", null)
+                    .show()
+                status.text = "TURNAMEN SELESAI • podium dihitung dari hasil bagan."
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("BELUM ADA MATCH BERIKUTNYA")
+                    .setMessage("Bagan turnamen masih aktif, tetapi tidak ditemukan match UPCOMING. Periksa EDITOR BAGAN dan DAFTAR MATCH. Match manual tidak dibuat agar bagan tidak terpisah.")
+                    .setPositiveButton("OK", null)
+                    .show()
+                status.text = "PERIKSA BAGAN • tidak ada match berikutnya yang bisa dimulai."
+            }
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Pertandingan berikutnya?")
             .setMessage("Belum ada match UPCOMING di daftar. Buat pertandingan baru atau lanjutkan dengan pasangan pemain saat ini?")
