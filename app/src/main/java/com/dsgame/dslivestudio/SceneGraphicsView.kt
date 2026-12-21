@@ -34,6 +34,12 @@ class SceneGraphicsView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var podiumThird: String = "JUARA 3"
         set(value) { field = value; invalidate() }
+    var podiumFirstImage: Bitmap? = null
+        set(value) { field = value; invalidate() }
+    var podiumSecondImage: Bitmap? = null
+        set(value) { field = value; invalidate() }
+    var podiumThirdImage: Bitmap? = null
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD) }
     private val white = Color.WHITE
@@ -122,13 +128,16 @@ class SceneGraphicsView(context: Context) : View(context) {
                 panel(canvas, RectF(815f, 385f, 1145f, 585f), 0xCC57351F.toInt(), 22f)
                 text(canvas, "1", 640f, 355f, 88f, gold, Paint.Align.CENTER)
                 text(canvas, "JUARA 1", 640f, 405f, 30f, gold, Paint.Align.CENTER)
-                text(canvas, podiumFirst.uppercase().take(22), 640f, 475f, 31f, white, Paint.Align.CENTER)
+                podiumFirstImage?.let { canvas.drawBitmap(it, null, RectF(535f, 420f, 745f, 520f), paint) }
+                text(canvas, podiumFirst.uppercase().take(22), 640f, 555f, 27f, white, Paint.Align.CENTER)
                 text(canvas, "2", 300f, 420f, 68f, silver, Paint.Align.CENTER)
                 text(canvas, "JUARA 2", 300f, 465f, 25f, silver, Paint.Align.CENTER)
-                text(canvas, podiumSecond.uppercase().take(20), 300f, 525f, 24f, white, Paint.Align.CENTER)
+                podiumSecondImage?.let { canvas.drawBitmap(it, null, RectF(220f, 475f, 380f, 535f), paint) }
+                text(canvas, podiumSecond.uppercase().take(20), 300f, 565f, 22f, white, Paint.Align.CENTER)
                 text(canvas, "3", 980f, 450f, 62f, bronze, Paint.Align.CENTER)
                 text(canvas, "JUARA 3", 980f, 490f, 25f, bronze, Paint.Align.CENTER)
-                text(canvas, podiumThird.uppercase().take(20), 980f, 545f, 24f, white, Paint.Align.CENTER)
+                podiumThirdImage?.let { canvas.drawBitmap(it, null, RectF(900f, 500f, 1060f, 555f), paint) }
+                text(canvas, podiumThird.uppercase().take(20), 980f, 580f, 22f, white, Paint.Align.CENTER)
                 text(canvas, "TERIMA KASIH • DS GAME TOURNAMENT", 640f, 625f, 21f, cyan, Paint.Align.CENTER)
             }
             "HASIL" -> {
