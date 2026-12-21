@@ -1746,7 +1746,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                         val ids = listOf(podium.first, podium.second, podium.third)
                         val labels = ids.mapIndexed { index, id -> (index + 1).toString() + ". " + (id?.let { playerName(it) } ?: "BELUM DITENTUKAN") }
                         AlertDialog.Builder(this).setTitle("HASIL SINGLE ELIMINATION")
-                            .setMessage(labels.joinToString("\\n"))
+                            .setMessage(labels.joinToString("\n"))
                             .setPositiveButton("OK", null).show()
                     }
                 }
