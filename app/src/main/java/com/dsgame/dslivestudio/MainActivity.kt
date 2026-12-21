@@ -1816,6 +1816,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                                     showSavedMatchPicker()
                                 }.show()
                         } else {
+                            if (match.state == "COMPLETED") {
+                                val winnerName = players[match.winnerId]?.name ?: "PEMENANG"
+                                Toast.makeText(this, "Match sudah selesai. Pemenang: $winnerName • hasil tetap tersimpan.", Toast.LENGTH_LONG).show()
+                                return@setItems
+                            }
                             val a = players[match.playerAId]
                             val b = players[match.playerBId]
                             sceneGraphics.teamA = a?.name ?: "PLAYER 1"
