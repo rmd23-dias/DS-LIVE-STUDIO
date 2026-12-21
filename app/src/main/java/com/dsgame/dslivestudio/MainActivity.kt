@@ -1844,7 +1844,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         AlertDialog.Builder(this).setTitle("DAFTAR MATCH • pilih untuk tindakan")
             .setItems(labels) { _, index ->
                 val match = matches[index]
-                val actions = arrayOf("PILIH / TAMPILKAN MATCH", "HAPUS MATCH INI")
+                val isBracketMatch = match.eventName.startsWith("BABAK ", true) ||
+                    match.eventName.startsWith("JUARA 3", true)
+                // Bracket-generated matches must not be deleted individually:
+                // doing so would break winner advancement and podium calculation.
+                val actions = if (isBracketMatch) arrayOf("PILIH / TAMPILKAN MATCH")
+                    else arrayOf("PILIH / TAMPILKAN MATCH", "HAPUS MATCH INI")
                 AlertDialog.Builder(this).setTitle(labels[index])
                     .setItems(actions) { _, action ->
                         if (action == 1) {
@@ -1894,15 +1899,25 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             }
             .setNegativeButton("TUTUP", null)
             .setNeutralButton("HAPUS SEMUA") { _, _ ->
-                AlertDialog.Builder(this).setTitle("HAPUS SEMUA MATCH?")
-                    .setMessage("Semua jadwal pertandingan akan dihapus. Profil pemain tidak ikut terhapus.")
-                    .setNegativeButton("BATAL", null)
-                    .setPositiveButton("HAPUS SEMUA") { _, _ ->
-                        playerMatchLibrary.deleteAllMatches()
-                        selectedMatchId = null
-                        Toast.makeText(this, "Semua daftar pertandingan dihapus.", Toast.LENGTH_SHORT).show()
-                        status.text = "Daftar pertandingan dikosongkan • profil pemain tetap aman."
-                    }.show()
+                val hasTournamentBracket = matches.any {
+                    it.eventName.startsWith("BABAK ", true) || it.eventName.startsWith("JUARA 3", true)
+                }
+                if (hasTournamentBracket) {
+                    AlertDialog.Builder(this).setTitle("BAGAN TURNAMEN TERLINDUNGI")
+                        .setMessage("Match dari bagan tidak dapat dihapus lewat menu ini karena akan merusak sinkronisasi babak, hasil, dan podium. Selesaikan turnamen terlebih dahulu.")
+                        .setPositiveButton("OK", null).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle("HAPUS SEMUA MATCH MANUAL?")
+                        .setMessage("Semua jadwal manual akan dihapus. Profil pemain tetap tersimpan.")
+                        .setNegativeButton("BATAL", null)
+                        .setPositiveButton("HAPUS SEMUA") { _, _ ->
+                            playerMatchLibrary.deleteAllMatches()
+                            selectedMatchId = null
+                            refreshTournamentBracket()
+                            Toast.makeText(this, "Semua daftar pertandingan dihapus.", Toast.LENGTH_SHORT).show()
+                            status.text = "Daftar pertandingan dikosongkan • profil pemain tetap aman."
+                        }.show()
+                }
             }.show()
     }
 
