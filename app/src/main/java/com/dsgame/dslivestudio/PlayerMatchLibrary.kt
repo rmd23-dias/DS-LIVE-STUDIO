@@ -78,7 +78,32 @@ class PlayerMatchLibrary(context: Context) {
         val valid = participantIds.distinct().filter { id -> id in knownPlayerIds }
         require(valid.size >= 2) { "Minimal dua peserta unik diperlukan." }
         require(valid.size <= 128) { "Maksimal 128 peserta untuk satu turnamen." }
-        val ordered = if (shuffle) valid.shuffled() else valid
+        // Randomize the draw and avoid repeating the exact same first-round pairings
+        // from the previous tournament whenever another valid draw exists.
+        fun drawKey(order: List<String>): String {
+            val size = Integer.highestOneBit(order.size - 1).let { it shl 1 }
+            val byes = size - order.size
+            val pairs = mutableListOf<String>()
+            var index = 0
+            for (slot in 0 until size / 2) {
+                val a = order[index++]
+                val b = if (slot < byes) "" else order[index++]
+                if (b.isNotBlank()) pairs.add(listOf(a, b).sorted().joinToString("~"))
+            }
+            return pairs.sorted().joinToString("|")
+        }
+        val previousDraw = prefs.getString("last_first_round_draw", null)
+        var ordered = if (shuffle) valid.shuffled() else valid
+        if (shuffle && valid.size > 2 && previousDraw != null && drawKey(ordered) == previousDraw) {
+            var attempts = 0
+            while (attempts++ < 100 && drawKey(ordered) == previousDraw) {
+                ordered = valid.shuffled()
+            }
+            if (drawKey(ordered) == previousDraw) {
+                ordered = valid.drop(1) + valid.first()
+            }
+        }
+        prefs.edit().putString("last_first_round_draw", drawKey(ordered)).apply()
         val firstRoundSize = Integer.highestOneBit(ordered.size - 1).let { it shl 1 }
         val matchCount = firstRoundSize / 2
         val byeCount = firstRoundSize - ordered.size
