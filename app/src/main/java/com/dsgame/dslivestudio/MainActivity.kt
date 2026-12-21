@@ -1520,7 +1520,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
         val round2 = matches.filter { it.eventName.startsWith("BABAK 2", true) }
-            .sortedBy { Regex("MATCH\\\\s+(\\\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
+            .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
         tournamentBracket.semifinalWinners = Array(2) { i -> round2.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
         val finals = matches.filter { it.eventName.startsWith("BABAK 3", true) }
         tournamentBracket.champion = finals.firstOrNull { it.state == "COMPLETED" && it.winnerId != null }
