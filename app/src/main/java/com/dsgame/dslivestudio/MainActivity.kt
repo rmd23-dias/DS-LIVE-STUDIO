@@ -1796,7 +1796,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     }
 
     private fun showSavedMatchPicker() {
-        val matches = playerMatchLibrary.matches()
+        val matches = playerMatchLibrary.matches().sortedWith(
+            compareBy<StudioMatch> {
+                Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                    .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            }.thenBy {
+                Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                    .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            }
+        )
         val players = playerMatchLibrary.players().associateBy { it.id }
         if (matches.isEmpty()) {
             AlertDialog.Builder(this).setTitle("DAFTAR PERTANDINGAN")
