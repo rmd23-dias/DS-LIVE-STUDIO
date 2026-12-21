@@ -1523,8 +1523,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
         tournamentBracket.semifinalWinners = Array(2) { i -> round2.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
         val finals = matches.filter { it.eventName.startsWith("BABAK 3", true) }
-        tournamentBracket.champion = finals.firstOrNull { it.state == "COMPLETED" && it.winnerId != null }
-            ?.winnerId?.let { playerName(it) } ?: "FINAL BELUM"
+        val podium = playerMatchLibrary.podiumIds()
+        tournamentBracket.champion = podium.first?.let { playerName(it) } ?: "FINAL BELUM"
+        tournamentBracket.runnerUp = podium.second?.let { playerName(it) } ?: "MENUNGGU FINAL"
+        tournamentBracket.thirdPlace = podium.third?.let { playerName(it) } ?: "MENUNGGU JUARA 3"
         tournamentBracket.invalidate()
     }
 
