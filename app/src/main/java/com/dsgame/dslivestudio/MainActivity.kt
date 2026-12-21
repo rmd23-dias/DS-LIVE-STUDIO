@@ -1508,11 +1508,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         fun liveWinner(match: StudioMatch): String {
             val winnerId = match.winnerId
             if (match.state == "COMPLETED" && winnerId != null) return playerName(winnerId)
-            return when {
-                match.scoreA > match.scoreB -> playerName(match.playerAId)
-                match.scoreB > match.scoreA -> playerName(match.playerBId)
-                else -> "MENUNGGU"
-            }
+            // Only a confirmed completed result advances visually to the next round.
+            // A temporary score lead must not appear as a semifinalist before the match ends.
+            return "MENUNGGU"
         }
         val round1 = matches.filter { it.eventName.startsWith("BABAK 1", true) }
             .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
@@ -1521,7 +1519,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (match == null) "BYE" else playerName(if (i % 2 == 0) match.playerAId else match.playerBId)
         }
         tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
-        val round2 = matches.filter { it.eventName.startsWith("BABAK 2", true) }.sortedBy { it.eventName }
+        val round2 = matches.filter { it.eventName.startsWith("BABAK 2", true) }
+            .sortedBy { Regex("MATCH\\\\s+(\\\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
         tournamentBracket.semifinalWinners = Array(2) { i -> round2.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
         val finals = matches.filter { it.eventName.startsWith("BABAK 3", true) }
         tournamentBracket.champion = finals.firstOrNull { it.state == "COMPLETED" && it.winnerId != null }
