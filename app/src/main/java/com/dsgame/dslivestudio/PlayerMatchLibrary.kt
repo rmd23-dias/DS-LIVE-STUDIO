@@ -92,7 +92,22 @@ class PlayerMatchLibrary(context: Context) {
         return matches()
     }
 
-    fun nextUpcomingMatch(): StudioMatch? = matches().firstOrNull { it.state == "UPCOMING" }
+    /**
+     * Returns the active unfinished match first so a SELECTED match can be resumed.
+     * Otherwise returns the earliest scheduled match by round and match number.
+     */
+    fun nextUpcomingMatch(): StudioMatch? {
+        val all = matches()
+        fun order(match: StudioMatch): Pair<Int, Int> {
+            val round = Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            val number = Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            return round to number
+        }
+        return all.filter { it.state == "SELECTED" && it.state != "COMPLETED" }.minByOrNull { order(it) }
+            ?: all.filter { it.state == "UPCOMING" }.minByOrNull { order(it) }
+    }
 
     fun setMatchState(id: String, state: String) {
         saveMatches(matches().map { if (it.id == id) it.copy(state = state) else it })
