@@ -1700,6 +1700,61 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
     }
 
+    private fun showSingleEliminationMenu() {
+        val actions = arrayOf(
+            "1. EDIT PESERTA / FOTO / ACAK BAGAN",
+            "2. PILIH MATCH DARI BAGAN",
+            "3. MULAI / LANJUTKAN MATCH BERIKUTNYA",
+            "4. TAMPILKAN VS PLAYER",
+            "5. AKHIRI MATCH / SIMPAN HASIL",
+            "6. TAMPILKAN / SEMBUNYIKAN BAGAN",
+            "7. ATUR POSISI / UKURAN BAGAN",
+            "8. LIHAT HASIL TURNAMEN"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("SINGLE ELIMINATION • KONTROL TURNAMEN")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> showTournamentEditor()
+                    1 -> showSavedMatchPicker()
+                    2 -> startNextMatch()
+                    3 -> applyScene("VS PLAYER")
+                    4 -> confirmEndMatch()
+                    5 -> {
+                        tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket
+                        status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan"
+                    }
+                    6 -> AlertDialog.Builder(this).setTitle("PENGATURAN BAGAN")
+                        .setItems(arrayOf("POSISI KIRI / KANAN", "UKURAN NORMAL / BESAR")) { _, setting ->
+                            if (setting == 0) {
+                                val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams
+                                lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
+                                tournamentBracket.layoutParams = lp
+                                status.text = "Posisi bagan diperbarui"
+                            } else {
+                                val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams
+                                val big = lp.width < dp(500)
+                                lp.width = dp(if (big) 560 else 420)
+                                lp.height = dp(if (big) 315 else 240)
+                                tournamentBracket.layoutParams = lp
+                                status.text = if (big) "Bagan ukuran besar" else "Bagan ukuran normal"
+                            }
+                        }.setNegativeButton("KEMBALI", null).show()
+                    7 -> {
+                        refreshTournamentBracket()
+                        val podium = playerMatchLibrary.podiumIds()
+                        val ids = listOf(podium.first, podium.second, podium.third)
+                        val labels = ids.mapIndexed { index, id -> (index + 1).toString() + ". " + (id?.let { playerName(it) } ?: "BELUM DITENTUKAN") }
+                        AlertDialog.Builder(this).setTitle("HASIL SINGLE ELIMINATION")
+                            .setMessage(labels.joinToString("\\n"))
+                            .setPositiveButton("OK", null).show()
+                    }
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
     private fun showTournamentTypeMenu() {
         val options = arrayOf(
             "SINGLE ELIMINATION",
@@ -3090,6 +3145,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         )
         val matchActions = listOf(
             "TAMPILKAN SCENE MATCH" to { applyScene("MATCH") },
+            "SINGLE ELIMINATION • MENU KHUSUS" to { showSingleEliminationMenu() },
             "JENIS TURNAMEN • PILIH MODE" to { showTournamentTypeMenu() },
             "BAGAN TURNAMEN • TAMPILKAN / SEMBUNYIKAN" to { tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket; status.text = if (tournamentBracket.visibleBracket) "Bagan turnamen tampil di PROGRAM OUTPUT" else "Bagan turnamen disembunyikan" },
             "BAGAN • POSISI KIRI / KANAN" to { val lp = tournamentBracket.layoutParams as FrameLayout.LayoutParams; lp.gravity = if (lp.gravity and Gravity.END == Gravity.END) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END; tournamentBracket.layoutParams = lp; status.text = "Posisi bagan diperbarui" },
