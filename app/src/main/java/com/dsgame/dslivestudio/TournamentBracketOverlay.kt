@@ -18,7 +18,9 @@ class TournamentBracketOverlay(context: Context) : View(context) {
     var players = arrayOf("PLAYER 1","PLAYER 2","PLAYER 3","PLAYER 4","PLAYER 5","PLAYER 6","PLAYER 7","PLAYER 8")
     var quarterWinners = arrayOf("P1","P3","P5","P7")
     var semifinalWinners = arrayOf("P1","P5")
-    var champion = "JUARA"
+    var champion = "JUARA 1"
+    var runnerUp = "MENUNGGU FINAL"
+    var thirdPlace = "MENUNGGU JUARA 3"
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif", Typeface.BOLD) }
     private fun panel(c: Canvas, l: Float,t: Float,r: Float,b: Float,color:Int, radius:Float=8f) {
         p.color=color; c.drawRoundRect(RectF(l,t,r,b),radius,radius,p)
@@ -56,7 +58,13 @@ class TournamentBracketOverlay(context: Context) : View(context) {
         label(canvas,"FINAL",x3+boxW/2,205f,17f,cyan,Paint.Align.CENTER)
         panel(canvas,x4,315f,x4+boxW,385f,0xEEB68118.toInt(),9f)
         label(canvas,champion.uppercase(),x4+boxW/2,343f,19f,white,Paint.Align.CENTER)
-        label(canvas,"CHAMPION",x4+boxW/2,369f,15f,0xFFFFD45A.toInt(),Paint.Align.CENTER)
+        label(canvas,"JUARA 1",x4+boxW/2,369f,15f,0xFFFFD45A.toInt(),Paint.Align.CENTER)
+        panel(canvas,950f,410f,1160f,452f,0xCC8B2038.toInt(),7f)
+        label(canvas,"JUARA 2",1055f,430f,14f,cyan,Paint.Align.CENTER)
+        label(canvas,runnerUp,1055f,447f,13f,white,Paint.Align.CENTER)
+        panel(canvas,950f,465f,1160f,507f,0xCC126047.toInt(),7f)
+        label(canvas,"JUARA 3",1055f,485f,14f,0xFF7CFFB5.toInt(),Paint.Align.CENTER)
+        label(canvas,thirdPlace,1055f,502f,13f,white,Paint.Align.CENTER)
         p.color=cyan;p.strokeWidth=4f;p.style=Paint.Style.STROKE
         canvas.drawLine(x1+boxW,190f,x2,260f,p);canvas.drawLine(x1+boxW,260f,x2,260f,p)
         canvas.drawLine(x2+boxW,260f,x3,265f,p);canvas.drawLine(x3+boxW,265f,x4,350f,p)
