@@ -56,7 +56,7 @@ class TournamentBracketOverlay(context: Context) : View(context) {
             val count=rounds.size.coerceAtMost(7)
             val colW=1160f/count
             val top=145f
-            val rowsMax=24
+            val rowsMax=20
             for(r in 0 until count) {
                 val x=60f+r*colW
                 val roundName=when {
@@ -68,7 +68,7 @@ class TournamentBracketOverlay(context: Context) : View(context) {
                 val entries=rounds[r]
                 val shown=entries.take(rowsMax)
                 // Compact dense rounds while keeping every rendered match inside the column.
-                val availableHeight = 445f
+                val availableHeight = 370f
                 val rowH=if(shown.isEmpty()) 34f else (availableHeight/shown.size).coerceIn(17f,50f)
                 shown.forEachIndexed { i, text ->
                     val y=top+18f+i*rowH
