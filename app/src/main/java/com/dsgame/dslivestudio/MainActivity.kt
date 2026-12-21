@@ -1924,6 +1924,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 sceneGraphics.teamA = nameA.text.toString().trim().ifBlank { "PLAYER 1" }
                 sceneGraphics.teamB = nameB.text.toString().trim().ifBlank { "PLAYER 2" }
                 sceneGraphics.headline = event.text.toString().trim().ifBlank { "DS GAME" }
+                val activeTournament = playerMatchLibrary.matches().any {
+                    (it.eventName.startsWith("BABAK ", true) || it.eventName.startsWith("JUARA 3", true)) &&
+                        it.state != "COMPLETED"
+                } && playerMatchLibrary.championId().isNullOrBlank()
+                if (activeTournament) {
+                    Toast.makeText(this, "Turnamen Single Elimination masih berjalan. Selesaikan bagan dahulu agar match manual tidak bercampur dengan jadwal turnamen.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 val a = playerMatchLibrary.savePlayer(sceneGraphics.teamA, playerAUri?.toString())
                 val b = playerMatchLibrary.savePlayer(sceneGraphics.teamB, playerBUri?.toString())
                 playerMatchLibrary.saveMatch(a.id, b.id, sceneGraphics.headline)
