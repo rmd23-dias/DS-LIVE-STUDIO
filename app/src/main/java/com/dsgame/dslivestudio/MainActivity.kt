@@ -664,8 +664,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val matchControlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         matchControlRow.addView(makeButton("INPUT MATCH BERIKUTNYA") { showPlayerInput() },
             LinearLayout.LayoutParams(dp(190), dp(40)).apply { marginEnd = dp(4) })
-        matchControlRow.addView(makeButton("DAFTAR MATCH") { showSavedMatchPicker() },
-            LinearLayout.LayoutParams(dp(130), dp(40)).apply { marginEnd = dp(8) })
+        matchControlRow.addView(makeButton("PILIH MATCH BAGAN") { showSavedMatchPicker() },
+            LinearLayout.LayoutParams(dp(156), dp(40)).apply { marginEnd = dp(8) })
         matchControlRow.addView(makeButton("P1 −") { adjustMatchScore(true, -1) },
             LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(4) })
         matchControlRow.addView(makeButton("P1 +") { adjustMatchScore(true, 1) },
@@ -1502,7 +1502,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
 
 
     private fun refreshTournamentBracket() {
-        val matches = playerMatchLibrary.matches()
+        val matches = playerMatchLibrary.matches().sortedWith(
+            compareBy<StudioMatch> {
+                Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                    .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            }.thenBy {
+                Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                    .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            }
+        )
         val players = playerMatchLibrary.players().associateBy { it.id }
         fun playerName(id: String?) = id?.let { players[it]?.name } ?: "MENUNGGU"
         fun liveWinner(match: StudioMatch): String {
@@ -1797,7 +1805,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         val labels = matches.map { match ->
-            "${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: "Player 2"} • ${match.eventName} • ${match.state}"
+            "${match.eventName} • ${players[match.playerAId]?.name ?: "Player 1"} vs ${players[match.playerBId]?.name ?: "Player 2"} • ${when (match.state) { "SELECTED" -> "SEDANG DIPILIH"; "UPCOMING" -> "BELUM DIMULAI"; "COMPLETED" -> "SELESAI"; else -> match.state }}"
         }.toTypedArray()
         AlertDialog.Builder(this).setTitle("DAFTAR MATCH • pilih untuk tindakan")
             .setItems(labels) { _, index ->
