@@ -105,7 +105,7 @@ class PlayerMatchLibrary(context: Context) {
                 .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
             return round to number
         }
-        return all.filter { it.state == "SELECTED" && it.state != "COMPLETED" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
+        return all.filter { it.state == "SELECTED" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
             ?: all.filter { it.state == "UPCOMING" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
     }
 
@@ -169,7 +169,7 @@ class PlayerMatchLibrary(context: Context) {
                     winnerId = if (bye) a else null))
             }
             if (current.size == 2 && winners.size == 2 && all.none { it.eventName.startsWith("JUARA 3", true) }) {
-                val losers = current.sortedBy { it.eventName }.mapNotNull { m ->
+                val losers = current.sortedBy {\n                    Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)\n                        ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE\n                }.mapNotNull { m ->
                     if (m.winnerId == m.playerAId) m.playerBId.takeIf { it.isNotBlank() }
                     else if (m.winnerId == m.playerBId) m.playerAId.takeIf { it.isNotBlank() } else null
                 }
