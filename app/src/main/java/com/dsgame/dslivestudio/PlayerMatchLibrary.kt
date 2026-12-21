@@ -99,9 +99,9 @@ class PlayerMatchLibrary(context: Context) {
     fun nextUpcomingMatch(): StudioMatch? {
         val all = matches()
         fun order(match: StudioMatch): Pair<Int, Int> {
-            val round = Regex("BABAK\\\\s+(\\\\d+)", RegexOption.IGNORE_CASE)
+            val round = Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
                 .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
-            val number = Regex("MATCH\\\\s+(\\\\d+)", RegexOption.IGNORE_CASE)
+            val number = Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE)
                 .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
             return round to number
         }
