@@ -1573,10 +1573,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setMessage("Skor akhir ${sceneGraphics.teamA} ${sceneGraphics.scoreA} – ${sceneGraphics.scoreB} ${sceneGraphics.teamB}. Tampilkan hasil dan pemenang di siaran?")
             .setNegativeButton("LANJUT MATCH", null)
             .setPositiveButton("AKHIRI & TAMPILKAN HASIL") { _, _ ->
-                persistMatchScores()
                 val matchId = selectedMatchId
-                val winnerId = matchId?.let { playerMatchLibrary.finishMatchAndAdvance(it, sceneGraphics.scoreA, sceneGraphics.scoreB) }
-                if (matchId != null && winnerId == null) {
+                if (matchId.isNullOrBlank()) {
+                    Toast.makeText(this, "Pilih pertandingan dari bagan atau mulai Match Berikutnya sebelum menyimpan hasil.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                persistMatchScores()
+                val winnerId = playerMatchLibrary.finishMatchAndAdvance(matchId, sceneGraphics.scoreA, sceneGraphics.scoreB)
+                if (winnerId == null) {
                     val message = if (sceneGraphics.scoreA == sceneGraphics.scoreB)
                         "Skor seri belum dapat menentukan pemenang. Ubah skor sebelum mengakhiri match."
                     else "Match tidak berhasil disimpan. Periksa kembali daftar pertandingan, lalu coba lagi."
