@@ -168,7 +168,7 @@ class PlayerMatchLibrary(context: Context) {
                     "$nextPrefix • MATCH ${i / 2 + 1}", if (bye) "COMPLETED" else "UPCOMING",
                     winnerId = if (bye) a else null))
             }
-            if (currentRound == 2 && current.size == 2 && all.none { it.eventName.startsWith("JUARA 3", true) }) {
+            if (current.size == 2 && winners.size == 2 && all.none { it.eventName.startsWith("JUARA 3", true) }) {
                 val losers = current.sortedBy { it.eventName }.mapNotNull { m ->
                     if (m.winnerId == m.playerAId) m.playerBId.takeIf { it.isNotBlank() }
                     else if (m.winnerId == m.playerBId) m.playerAId.takeIf { it.isNotBlank() } else null
@@ -184,7 +184,7 @@ class PlayerMatchLibrary(context: Context) {
 
     fun podiumIds(): Triple<String?, String?, String?> {
         val all = matches()
-        val finalMatch = all.firstOrNull { it.eventName.startsWith("BABAK 3", true) && it.state == "COMPLETED" }
+        val finalMatch = all.filter { it.eventName.startsWith("BABAK ", true) && it.state == "COMPLETED" && it.playerAId.isNotBlank() && it.playerBId.isNotBlank() }.maxByOrNull { match -> Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1 }
         val thirdMatch = all.firstOrNull { it.eventName.startsWith("JUARA 3", true) && it.state == "COMPLETED" }
         fun loser(m: StudioMatch?): String? = m?.let {
             if (it.winnerId == it.playerAId) it.playerBId.takeIf(String::isNotBlank)
