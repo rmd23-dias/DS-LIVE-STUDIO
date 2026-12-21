@@ -76,15 +76,18 @@ class PlayerMatchLibrary(context: Context) {
         require(valid.size >= 2) { "Minimal dua peserta diperlukan." }
         val ordered = if (shuffle) valid.shuffled() else valid
         val firstRoundSize = Integer.highestOneBit(ordered.size - 1).let { it shl 1 }
-        val padded = ordered + List((firstRoundSize - ordered.size).coerceAtLeast(0)) { "" }
+        val matchCount = firstRoundSize / 2
+        val byeCount = firstRoundSize - ordered.size
         val round = mutableListOf<StudioMatch>()
-        for (i in padded.indices step 2) {
-            val a = padded[i]
-            val b = padded[i + 1]
-            val bye = a.isBlank() || b.isBlank()
+        var playerIndex = 0
+        // Spread BYEs as single-player matches first; never create empty-vs-empty slots.
+        for (i in 0 until matchCount) {
+            val hasBye = i < byeCount
+            val a = ordered[playerIndex++]
+            val b = if (hasBye) "" else ordered[playerIndex++]
             round.add(StudioMatch(UUID.randomUUID().toString(), a, b,
-                "BABAK 1 • MATCH ${i / 2 + 1}", if (bye) "COMPLETED" else "UPCOMING",
-                winnerId = if (bye) (if (a.isNotBlank()) a else b) else null))
+                "BABAK 1 • MATCH ${i + 1}", if (hasBye) "COMPLETED" else "UPCOMING",
+                winnerId = if (hasBye) a else null))
         }
         saveMatches(round)
         prefs.edit().remove("champion_id").apply()
