@@ -259,7 +259,10 @@ class PlayerMatchLibrary(context: Context) {
      */
     fun archiveCurrentTournament(): Boolean {
         val currentMatches = matches()
-        if (currentMatches.isEmpty()) return false
+        if (currentMatches.isEmpty()) {
+            prefs.edit().putString("matches", "[]").remove("champion_id").apply()
+            return false
+        }
         val podium = podiumIds()
         val playerMap = players().associateBy { it.id }
         val referencedIds = currentMatches.flatMap { listOf(it.playerAId, it.playerBId, it.winnerId ?: "") }
