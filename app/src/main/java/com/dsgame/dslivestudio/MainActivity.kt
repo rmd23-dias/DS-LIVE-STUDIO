@@ -1538,10 +1538,11 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
                 .map { match ->
                     val a = playerName(match.playerAId)
-                    val b = playerName(match.playerBId)
+                    val hasOpponent = match.playerBId.isNotBlank()
+                    val b = if (hasOpponent) playerName(match.playerBId) else "BYE"
                     val result = if (match.state == "COMPLETED" && !match.winnerId.isNullOrBlank())
                         "→ ${playerName(match.winnerId)}" else "→ MENUNGGU"
-                    "${a} vs ${b} ${result}"
+                    if (hasOpponent) "${a} vs ${b} ${result}" else "${a} • BYE ${result}"
                 }
         }
         val podium = playerMatchLibrary.podiumIds()
