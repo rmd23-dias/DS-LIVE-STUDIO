@@ -1718,7 +1718,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val dialog = AlertDialog.Builder(this).setView(scroll).setPositiveButton("SIMPAN & ACAK BAGAN", null).setNegativeButton("BATAL", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(4, 128)
+                val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(2, 128)
                 if (fields.size != n) { makeRows(); Toast.makeText(this, "Daftar dibuat ulang, isi nama lalu simpan", Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 val names = JSONArray(); fields.forEach { names.put(it.text.toString().trim().ifBlank { "PLAYER" }) }
                 prefs.edit().putInt("count", n).putString("names", names.toString())
@@ -1744,11 +1744,15 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     sceneGraphics.teamB = b?.name ?: "PLAYER 2"
                     playerAUri = a?.photoUri?.let { Uri.parse(it) }
                     playerBUri = b?.photoUri?.let { Uri.parse(it) }
+                    sceneGraphics.headline = firstMatch.eventName
                     sceneGraphics.scoreA = firstMatch.scoreA
                     sceneGraphics.scoreB = firstMatch.scoreB
                     sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
                     sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
                     selectedMatchId = firstMatch.id
+                    playerMatchLibrary.setMatchState(firstMatch.id, "SELECTED")
+                    persistMatchScores()
+                    refreshTournamentBracket()
                     applyScene("VS PLAYER")
                 }
                 status.text = "Bagan diacak dan disimpan • ${roster.size} peserta • BYE dan babak berikutnya dihitung otomatis"
