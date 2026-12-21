@@ -105,7 +105,7 @@ class PlayerMatchLibrary(context: Context) {
                 .find(match.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
             return round to number
         }
-        return all.filter { it.state == "SELECTED" && it.state != "COMPLETED" }.minByOrNull { order(it) }
+        return all.filter { it.state == "SELECTED" && it.state != "COMPLETED" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
             ?: all.filter { it.state == "UPCOMING" }.minByOrNull { order(it) }
     }
 
