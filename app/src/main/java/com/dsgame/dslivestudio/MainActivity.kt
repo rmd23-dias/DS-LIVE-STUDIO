@@ -1519,10 +1519,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             if (match == null) "BYE" else playerName(if (i % 2 == 0) match.playerAId else match.playerBId)
         }
         tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
-        val round2 = matches.filter { it.eventName.startsWith("BABAK 2", true) }
+        val rounds = matches.filter { it.eventName.startsWith("BABAK ", true) }
+            .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
+        val semifinalRound = (rounds.keys.maxOrNull() ?: 1) - 1
+        val semifinalMatches = rounds[semifinalRound].orEmpty()
             .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
-        tournamentBracket.semifinalWinners = Array(2) { i -> round2.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
-        val finals = matches.filter { it.eventName.startsWith("BABAK 3", true) }
+        tournamentBracket.semifinalWinners = Array(2) { i -> semifinalMatches.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
         val podium = playerMatchLibrary.podiumIds()
         tournamentBracket.champion = podium.first?.let { playerName(it) } ?: "FINAL BELUM"
         tournamentBracket.runnerUp = podium.second?.let { playerName(it) } ?: "MENUNGGU FINAL"
