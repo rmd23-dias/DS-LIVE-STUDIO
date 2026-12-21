@@ -72,8 +72,12 @@ class PlayerMatchLibrary(context: Context) {
      * BYEs are completed automatically and advance without requiring a score.
      */
     fun createSingleEliminationBracket(participantIds: List<String>, shuffle: Boolean = true): List<StudioMatch> {
-        val valid = participantIds.filter { id -> players().any { it.id == id } }
-        require(valid.size >= 2) { "Minimal dua peserta diperlukan." }
+        val knownPlayerIds = players().map { it.id }.toSet()
+        // A participant can only occupy one bracket slot; remove duplicate IDs
+        // before validating so a player cannot be paired against themselves.
+        val valid = participantIds.distinct().filter { id -> id in knownPlayerIds }
+        require(valid.size >= 2) { "Minimal dua peserta unik diperlukan." }
+        require(valid.size <= 128) { "Maksimal 128 peserta untuk satu turnamen." }
         val ordered = if (shuffle) valid.shuffled() else valid
         val firstRoundSize = Integer.highestOneBit(ordered.size - 1).let { it shl 1 }
         val matchCount = firstRoundSize / 2
