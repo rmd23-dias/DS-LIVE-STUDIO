@@ -1726,7 +1726,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "5. AKHIRI MATCH / SIMPAN HASIL",
             "6. TAMPILKAN / SEMBUNYIKAN BAGAN",
             "7. ATUR POSISI / UKURAN BAGAN",
-            "8. LIHAT HASIL TURNAMEN"
+            "8. LIHAT HASIL TURNAMEN",
+            "9. AKHIRI TURNAMEN • TAMPILKAN PARA JUARA"
         )
         AlertDialog.Builder(this)
             .setTitle("SINGLE ELIMINATION • KONTROL TURNAMEN")
@@ -1801,10 +1802,36 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             .setMessage(labels.joinToString("\n"))
                             .setPositiveButton("OK", null).show()
                     }
+                    8 -> showTournamentPodiumOnProgram()
                 }
             }
             .setNegativeButton("TUTUP", null)
             .show()
+    }
+
+    private fun showTournamentPodiumOnProgram() {
+        val championId = playerMatchLibrary.championId()
+        if (championId.isNullOrBlank()) {
+            AlertDialog.Builder(this).setTitle("TURNAMEN BELUM SELESAI")
+                .setMessage("Selesaikan seluruh pertandingan final terlebih dahulu. Setelah juara ditentukan, podium dapat ditampilkan di layar siaran.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val podium = playerMatchLibrary.podiumIds()
+        val names = playerMatchLibrary.players().associate { it.id to it.name }
+        val first = podium.first?.let { names[it] } ?: "BELUM DITENTUKAN"
+        val second = podium.second?.let { names[it] } ?: "BELUM DITENTUKAN"
+        val third = podium.third?.let { names[it] } ?: "BELUM DITENTUKAN"
+        if (podium.first == null || podium.second == null) {
+            Toast.makeText(this, "Data juara 1 dan 2 belum lengkap.", Toast.LENGTH_LONG).show()
+            return
+        }
+        sceneGraphics.podiumFirst = first
+        sceneGraphics.podiumSecond = second
+        sceneGraphics.podiumThird = third
+        sceneGraphics.headline = "HASIL TURNAMEN • SINGLE ELIMINATION"
+        applyScene("PODIUM")
+        status.text = "PODIUM TURNAMEN DITAMPILKAN • JUARA 1: $first • JUARA 2: $second • JUARA 3: $third"
     }
 
     private fun showTournamentTypeMenu() {
