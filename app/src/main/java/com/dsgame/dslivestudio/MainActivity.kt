@@ -1728,7 +1728,9 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "6. TAMPILKAN / SEMBUNYIKAN BAGAN",
             "7. ATUR POSISI / UKURAN BAGAN",
             "8. LIHAT HASIL TURNAMEN",
-            "9. AKHIRI TURNAMEN • TAMPILKAN PARA JUARA"
+            "9. AKHIRI TURNAMEN • TAMPILKAN PARA JUARA",
+            "10. TURNAMEN BARU • ARSIPKAN HASIL LAMA",
+            "11. RIWAYAT TURNAMEN"
         )
         AlertDialog.Builder(this)
             .setTitle("SINGLE ELIMINATION • KONTROL TURNAMEN")
@@ -1804,9 +1806,82 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             .setPositiveButton("OK", null).show()
                     }
                     8 -> showTournamentPodiumOnProgram()
+                    9 -> confirmStartNewTournament()
+                    10 -> showTournamentHistory()
                 }
             }
             .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
+    /**
+     * Starts a clean tournament session only after the operator confirms.
+     * Existing matches are archived first, including unfinished matches, so no result is silently lost.
+     */
+    private fun confirmStartNewTournament() {
+        val current = playerMatchLibrary.matches()
+        val unfinished = current.count { it.state != "COMPLETED" }
+        val message = when {
+            current.isEmpty() -> "Belum ada turnamen aktif. Buat bagan baru dengan daftar peserta baru?"
+            unfinished > 0 -> "Masih ada $unfinished pertandingan yang belum selesai. Data turnamen saat ini akan disimpan ke RIWAYAT TURNAMEN, lalu bagan aktif dikosongkan. Lanjutkan?"
+            else -> "Turnamen sebelumnya akan disimpan ke RIWAYAT TURNAMEN. Hasil lama tetap bisa dilihat, lalu kamu dapat memasukkan peserta baru. Lanjutkan?"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("MULAI TURNAMEN BARU?")
+            .setMessage(message)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("ARSIPKAN & LANJUT") { _, _ ->
+                val archived = playerMatchLibrary.archiveCurrentTournament()
+                selectedMatchId = null
+                val tournamentPrefs = getSharedPreferences("ds_live_tournament", MODE_PRIVATE)
+                tournamentPrefs.edit()
+                    .putString("names", "[]")
+                    .putString("photos", "[]")
+                    .apply()
+                playerAUri = null
+                playerBUri = null
+                sceneGraphics.teamA = "PLAYER 1"
+                sceneGraphics.teamB = "PLAYER 2"
+                sceneGraphics.headline = "TURNAMEN BARU"
+                sceneGraphics.scoreA = 0
+                sceneGraphics.scoreB = 0
+                sceneGraphics.playerAImage = null
+                sceneGraphics.playerBImage = null
+                sceneGraphics.podiumFirst = ""
+                sceneGraphics.podiumSecond = ""
+                sceneGraphics.podiumThird = ""
+                tournamentBracket.visibleBracket = false
+                tournamentBracket.titleText = "DS GAME • TURNAMEN"
+                getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                    .putString("scene_team_a", "PLAYER 1")
+                    .putString("scene_team_b", "PLAYER 2")
+                    .putString("scene_headline", "TURNAMEN BARU")
+                    .remove("player_a_photo")
+                    .remove("player_b_photo")
+                    .apply()
+                refreshTournamentBracket()
+                applyScene("MULAI")
+                status.text = if (archived) "Turnamen lama masuk arsip • profil pemain tetap tersimpan • siap membuat turnamen baru."
+                    else "Sesi turnamen siap • masukkan peserta baru."
+                showTournamentEditor()
+            }
+            .show()
+    }
+
+    private fun showTournamentHistory() {
+        val history = playerMatchLibrary.tournamentHistoryLabels()
+        if (history.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("RIWAYAT TURNAMEN")
+                .setMessage("Belum ada turnamen yang diarsipkan. Gunakan menu TURNAMEN BARU setelah ada data turnamen.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("RIWAYAT TURNAMEN • TERBARU DI ATAS")
+            .setItems(history.toTypedArray()) { _, index ->
+                Toast.makeText(this, history[index], Toast.LENGTH_LONG).show()
+            }
+            .setPositiveButton("TUTUP", null)
             .show()
     }
 
