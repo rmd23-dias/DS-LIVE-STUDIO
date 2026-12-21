@@ -1578,6 +1578,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     Toast.makeText(this, "Pilih pertandingan dari bagan atau mulai Match Berikutnya sebelum menyimpan hasil.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
+                val activeMatch = playerMatchLibrary.matches().firstOrNull { it.id == matchId }
+                if (activeMatch == null || activeMatch.state == "COMPLETED") {
+                    selectedMatchId = null
+                    Toast.makeText(this, "Match tidak ditemukan atau sudah selesai. Pilih match aktif berikutnya.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 persistMatchScores()
                 val winnerId = playerMatchLibrary.finishMatchAndAdvance(matchId, sceneGraphics.scoreA, sceneGraphics.scoreB)
                 if (winnerId == null) {
