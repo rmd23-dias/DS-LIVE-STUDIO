@@ -329,7 +329,7 @@ class PlayerMatchLibrary(context: Context) {
         val date = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault())
             .format(java.util.Date(item.optLong("archivedAt")))
         val podium = listOf("champion" to "JUARA 1", "second" to "JUARA 2", "third" to "JUARA 3")
-            .joinToString("\\n") { (key, label) -> "$label: ${playerName(item.optString(key))}" }
+            .joinToString("\n") { (key, label) -> "$label: ${playerName(item.optString(key))}" }
         val matches = item.optJSONArray("matches") ?: JSONArray()
         val results = (0 until matches.length()).mapNotNull { i ->
             val match = matches.optJSONObject(i) ?: return@mapNotNull null
@@ -338,8 +338,8 @@ class PlayerMatchLibrary(context: Context) {
             val winner = playerName(match.optString("winner"))
             "${match.optString("event")} • $a vs $b • ${match.optInt("scoreA")}-${match.optInt("scoreB")} • ${match.optString("state")} ${if (winner != "—") "• Pemenang: $winner" else ""}"
         }
-        return "Tanggal: $date\\n\\n$podium\\n\\nHASIL PERTANDINGAN\\n" +
-            if (results.isEmpty()) "Belum ada rincian pertandingan." else results.joinToString("\\n")
+        return "Tanggal: $date\n\n$podium\n\nHASIL PERTANDINGAN\n" +
+            if (results.isEmpty()) "Belum ada rincian pertandingan." else results.joinToString("\n")
     }
 
     fun deleteMatch(id: String) { saveMatches(matches().filterNot { it.id == id }) }
