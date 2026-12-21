@@ -1512,24 +1512,23 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             // A temporary score lead must not appear as a semifinalist before the match ends.
             return "MENUNGGU"
         }
-        val round1 = matches.filter { it.eventName.startsWith("BABAK 1", true) }
-            .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
-        tournamentBracket.players = Array(8) { i ->
-            val match = round1.getOrNull(i / 2)
-            if (match == null) "BYE" else playerName(if (i % 2 == 0) match.playerAId else match.playerBId)
-        }
-        tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
         val rounds = matches.filter { it.eventName.startsWith("BABAK ", true) }
-            .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
-        // The semifinal round is determined by the number of first-round matches,
-        // not by subtracting one from the latest generated round (which may itself be semifinal).
-        val firstRoundMatchCount = rounds[1].orEmpty().size
-        val semifinalRound = if (firstRoundMatchCount >= 2)
-            Integer.numberOfTrailingZeros(Integer.highestOneBit(firstRoundMatchCount))
-        else 0
-        val semifinalMatches = rounds[semifinalRound].orEmpty()
-            .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
-        tournamentBracket.semifinalWinners = Array(2) { i -> semifinalMatches.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
+            .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
+            .toSortedMap()
+        // Render each actual generated round from match records. This supports 2..128 entrants
+        // and avoids labeling a 4-player tournament as quarter-finals.
+        tournamentBracket.bracketRounds = rounds.values.map { round ->
+            round.sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
+                .map { match ->
+                    val a = playerName(match.playerAId)
+                    val b = playerName(match.playerBId)
+                    val result = if (match.state == "COMPLETED" && !match.winnerId.isNullOrBlank())
+                        "→ ${playerName(match.winnerId)}" else "→ MENUNGGU"
+                    "${a} vs ${b} ${result}"
+                }
+        }
         val podium = playerMatchLibrary.podiumIds()
         tournamentBracket.champion = podium.first?.let { playerName(it) } ?: "FINAL BELUM"
         tournamentBracket.runnerUp = podium.second?.let { playerName(it) } ?: "MENUNGGU FINAL"
