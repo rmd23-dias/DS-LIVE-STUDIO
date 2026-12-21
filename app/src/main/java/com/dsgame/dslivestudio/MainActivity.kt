@@ -1879,7 +1879,13 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         AlertDialog.Builder(this)
             .setTitle("RIWAYAT TURNAMEN • TERBARU DI ATAS")
             .setItems(history.toTypedArray()) { _, index ->
-                Toast.makeText(this, history[index], Toast.LENGTH_LONG).show()
+                val details = playerMatchLibrary.tournamentHistoryDetails(index)
+                    ?: "Rincian arsip tidak tersedia."
+                AlertDialog.Builder(this)
+                    .setTitle("RINCIAN TURNAMEN LAMA")
+                    .setMessage(details)
+                    .setPositiveButton("TUTUP", null)
+                    .show()
             }
             .setPositiveButton("TUTUP", null)
             .show()
