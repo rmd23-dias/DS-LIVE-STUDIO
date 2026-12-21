@@ -1521,7 +1521,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         tournamentBracket.quarterWinners = Array(4) { i -> round1.getOrNull(i)?.let { liveWinner(it) } ?: "BYE" }
         val rounds = matches.filter { it.eventName.startsWith("BABAK ", true) }
             .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
-        val semifinalRound = (rounds.keys.maxOrNull() ?: 1) - 1
+        // The semifinal round is determined by the number of first-round matches,
+        // not by subtracting one from the latest generated round (which may itself be semifinal).
+        val firstRoundMatchCount = rounds[1].orEmpty().size
+        val semifinalRound = if (firstRoundMatchCount >= 2)
+            Integer.numberOfTrailingZeros(Integer.highestOneBit(firstRoundMatchCount))
+        else 0
         val semifinalMatches = rounds[semifinalRound].orEmpty()
             .sortedBy { Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 999 }
         tournamentBracket.semifinalWinners = Array(2) { i -> semifinalMatches.getOrNull(i)?.let { liveWinner(it) } ?: "MENUNGGU" }
