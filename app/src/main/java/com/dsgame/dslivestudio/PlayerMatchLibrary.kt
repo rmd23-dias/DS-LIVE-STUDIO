@@ -106,7 +106,7 @@ class PlayerMatchLibrary(context: Context) {
             return round to number
         }
         return all.filter { it.state == "SELECTED" && it.state != "COMPLETED" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
-            ?: all.filter { it.state == "UPCOMING" }.minByOrNull { order(it) }
+            ?: all.filter { it.state == "UPCOMING" }.minWithOrNull(compareBy<StudioMatch> { order(it).first }.thenBy { order(it).second })
     }
 
     fun setMatchState(id: String, state: String) {
@@ -159,6 +159,13 @@ class PlayerMatchLibrary(context: Context) {
             if (winners.size < 2) return
             val nextPrefix = "BABAK ${currentRound + 1}"
             if (all.any { it.eventName.startsWith(nextPrefix, true) }) return
+            if (currentRound == 2 && current.size == 2 && all.none { it.eventName.startsWith("JUARA 3", true) }) {
+                val losers = current.sortedBy { it.eventName }.mapNotNull { m ->
+                    if (m.winnerId == m.playerAId) m.playerBId.takeIf { it.isNotBlank() }
+                    else if (m.winnerId == m.playerBId) m.playerAId.takeIf { it.isNotBlank() } else null
+                }
+                if (losers.size == 2) saveMatches(all + StudioMatch(UUID.randomUUID().toString(), losers[0], losers[1], "JUARA 3 • MATCH 1", "UPCOMING"))
+            }
             val next = mutableListOf<StudioMatch>()
             for (i in winners.indices step 2) {
                 val a = winners[i]
@@ -168,12 +175,41 @@ class PlayerMatchLibrary(context: Context) {
                     "$nextPrefix • MATCH ${i / 2 + 1}", if (bye) "COMPLETED" else "UPCOMING",
                     winnerId = if (bye) a else null))
             }
+            if (currentRound == 2 && current.size == 2 && all.none { it.eventName.startsWith("JUARA 3", true) }) {
+                val losers = current.sortedBy { it.eventName }.mapNotNull { m ->
+                    if (m.winnerId == m.playerAId) m.playerBId.takeIf { it.isNotBlank() }
+                    else if (m.winnerId == m.playerBId) m.playerAId.takeIf { it.isNotBlank() } else null
+                }
+                if (losers.size == 2) next.add(StudioMatch(UUID.randomUUID().toString(), losers[0], losers[1], "JUARA 3 • MATCH 1", "UPCOMING"))
+            }
             saveMatches(all + next)
             // Loop again so rounds consisting entirely of BYEs auto-resolve.
         }
     }
 
     fun championId(): String? = prefs.getString("champion_id", null)
+
+    fun podiumIds(): Triple<String?, String?, String?> {
+        val all = matches()
+        val finalMatch = all.firstOrNull { it.eventName.startsWith("BABAK 3", true) && it.state == "COMPLETED" }
+        val thirdMatch = all.firstOrNull { it.eventName.startsWith("JUARA 3", true) && it.state == "COMPLETED" }
+        fun loser(m: StudioMatch?): String? = m?.let {
+            if (it.winnerId == it.playerAId) it.playerBId.takeIf(String::isNotBlank)
+            else if (it.winnerId == it.playerBId) it.playerAId.takeIf(String::isNotBlank) else null
+        }
+        return Triple(finalMatch?.winnerId, loser(finalMatch), thirdMatch?.winnerId)
+    }
+
+    fun podiumIds(): Triple<String?, String?, String?> {
+        val all = matches()
+        val finalMatch = all.firstOrNull { it.eventName.startsWith("BABAK 3", true) && it.state == "COMPLETED" }
+        val thirdMatch = all.firstOrNull { it.eventName.startsWith("JUARA 3", true) && it.state == "COMPLETED" }
+        fun loser(m: StudioMatch?): String? = m?.let {
+            if (it.winnerId == it.playerAId) it.playerBId.takeIf(String::isNotBlank)
+            else if (it.winnerId == it.playerBId) it.playerAId.takeIf(String::isNotBlank) else null
+        }
+        return Triple(finalMatch?.winnerId, loser(finalMatch), thirdMatch?.winnerId)
+    }
 
     fun deleteMatch(id: String) { saveMatches(matches().filterNot { it.id == id }) }
     fun deleteAllMatches() { saveMatches(emptyList()); prefs.edit().remove("champion_id").apply() }
