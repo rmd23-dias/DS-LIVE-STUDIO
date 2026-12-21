@@ -1729,7 +1729,39 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     0 -> showTournamentEditor()
                     1 -> showSavedMatchPicker()
                     2 -> startNextMatch()
-                    3 -> applyScene("VS PLAYER")
+                    3 -> {
+                        val matchId = selectedMatchId
+                        val match = matchId?.let { id -> playerMatchLibrary.matches().firstOrNull { it.id == id } }
+                        if (match == null) {
+                            selectedMatchId = null
+                            Toast.makeText(this, "Belum ada match aktif. Pilih match dari bagan atau tekan MULAI MATCH BERIKUTNYA.", Toast.LENGTH_LONG).show()
+                        } else if (match.state == "COMPLETED") {
+                            Toast.makeText(this, "Match ini sudah selesai. Pilih match berikutnya untuk menampilkan VS Player.", Toast.LENGTH_LONG).show()
+                        } else {
+                            val playerMap = playerMatchLibrary.players().associateBy { it.id }
+                            val a = playerMap[match.playerAId]
+                            val b = playerMap[match.playerBId]
+                            sceneGraphics.teamA = a?.name ?: "PLAYER 1"
+                            sceneGraphics.teamB = b?.name ?: "PLAYER 2"
+                            sceneGraphics.headline = match.eventName
+                            playerAUri = a?.photoUri?.let { Uri.parse(it) }
+                            playerBUri = b?.photoUri?.let { Uri.parse(it) }
+                            sceneGraphics.playerAImage = loadPlayerBitmap(playerAUri)
+                            sceneGraphics.playerBImage = loadPlayerBitmap(playerBUri)
+                            sceneGraphics.scoreA = match.scoreA
+                            sceneGraphics.scoreB = match.scoreB
+                            playerMatchLibrary.setMatchState(match.id, "SELECTED")
+                            getSharedPreferences("ds_live_studio", MODE_PRIVATE).edit()
+                                .putString("scene_team_a", sceneGraphics.teamA)
+                                .putString("scene_team_b", sceneGraphics.teamB)
+                                .putString("scene_headline", sceneGraphics.headline)
+                                .putString("player_a_photo", playerAUri?.toString())
+                                .putString("player_b_photo", playerBUri?.toString()).apply()
+                            persistMatchScores()
+                            refreshTournamentBracket()
+                            applyScene("VS PLAYER")
+                        }
+                    }
                     4 -> confirmEndMatch()
                     5 -> {
                         tournamentBracket.visibleBracket = !tournamentBracket.visibleBracket
