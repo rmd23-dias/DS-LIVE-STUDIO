@@ -2972,9 +2972,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         val nextSlot = if (slot == 1 && openingVideoUri != null && openingVideo2Uri != null) 2 else 3
-        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true) {
-            if (nextSlot == 2) playOpeningSequence(2) else applyScene("HOST")
-        }
+        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true,
+            onComplete = {
+                if (nextSlot == 2) playOpeningSequence(2) else applyScene("HOST")
+            },
+            onError = {
+                status.text = "Opening gagal diputar; kembali ke scene HOST."
+                applyScene("HOST")
+            })
     }
 
     private fun showLiveCameraSource() {
@@ -3003,12 +3008,18 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         if (adPlaylistIndex >= adPlaylist.size) adPlaylistIndex = 0
         val uri = adPlaylist[adPlaylistIndex]
         status.text = "IKLAN ${adPlaylistIndex + 1}/${adPlaylist.size}"
-        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true) {
-            if (adPlaylistActive && adPlaylist.isNotEmpty()) {
-                adPlaylistIndex = (adPlaylistIndex + 1) % adPlaylist.size
-                playAdPlaylistItem()
-            }
-        }
+        addVideoSource(uri, loop = false, forceFullScreen = true, standby = true,
+            onComplete = { advanceAdPlaylistItem() },
+            onError = {
+                status.text = "Video iklan gagal; lanjut ke video berikutnya."
+                advanceAdPlaylistItem()
+            })
+    }
+
+    private fun advanceAdPlaylistItem() {
+        if (!adPlaylistActive || adPlaylist.isEmpty()) return
+        adPlaylistIndex = (adPlaylistIndex + 1) % adPlaylist.size
+        playAdPlaylistItem()
     }
 
     private fun showAdPlaylistDialog() {
@@ -3053,7 +3064,14 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             .setNegativeButton("TUTUP", null).show()
     }
 
-    private fun addVideoSource(uri: Uri, loop: Boolean = true, forceFullScreen: Boolean = true, standby: Boolean = false, onComplete: (() -> Unit)? = null) {
+    private fun addVideoSource(
+        uri: Uri,
+        loop: Boolean = true,
+        forceFullScreen: Boolean = true,
+        standby: Boolean = false,
+        onComplete: (() -> Unit)? = null,
+        onError: (() -> Unit)? = null
+    ) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         stopVideoSource()
         standbySourceActive = standby
@@ -3091,12 +3109,17 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     }
                     player.setOnErrorListener { _, what, extra ->
                         status.text = "Video gagal diputar: " + what + "/" + extra
+                        networkHandler.post {
+                            stopVideoSource()
+                            onError?.invoke()
+                        }
                         true
                     }
                     player.prepareAsync()
                 } catch (e: Exception) {
                     status.text = "Gagal membuka video: " + (e.localizedMessage ?: "error")
                     stopVideoSource()
+                    onError?.invoke()
                 }
             }
             override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, width: Int, height: Int) {
@@ -3840,7 +3863,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             return
         }
         if (!audioSceneAuto) return
-        val needsInternalAudio = scene == "MULAI"
+        // Internal playback audio is needed for opening and break/ad videos.
+        val needsInternalAudio = scene == "MULAI" || (scene == "ISTIRAHAT" && adPlaylist.isNotEmpty())
         if (!needsInternalAudio && remoteAudioSelected) {
             activateRemoteAudio()
             return
