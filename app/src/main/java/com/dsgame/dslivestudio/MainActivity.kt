@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                             }
                             val captured = child.getBitmap(frameBitmap)
                             if (captured != null) {
-                                canvas.drawBitmap(captured, null, Rect(child.left, child.top, child.right, child.bottom), null)
+                                canvas.drawBitmap(captured, null, Rect(0, 0, frameWidth, frameHeight), null)
                             }
                         } else {
                             child.draw(canvas)
@@ -1041,7 +1041,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             val existing = overlayViews.filterIsInstance<ImageView>().firstOrNull()
             if (existing != null) {
                 existing.setImageURI(Uri.fromFile(file))
-                existing.tag = "DS_GAME_LOGO"
+                existing.tag = file.absolutePath
                 status.text = "Logo DS GAME diperbarui • posisi dan ukuran lama dipertahankan."
                 return
             }
@@ -1052,7 +1052,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     setColor(0x00000000)
                     cornerRadius = dp(5).toFloat()
                 }
-                tag = "DS_GAME_LOGO"
+                tag = file.absolutePath
             }
             val params = FrameLayout.LayoutParams(dp(imageSizeDp), dp(imageSizeDp),
                 Gravity.TOP or Gravity.START).apply {
