@@ -1653,7 +1653,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 AlertDialog.Builder(this)
                     .setTitle("TURNAMEN SELESAI")
                     .setMessage("JUARA 1: $first\nJUARA 2: $second\nJUARA 3: $third")
-                    .setPositiveButton("LIHAT HASIL") { _, _ -> applyScene("HASIL") }
+                    .setPositiveButton("LIHAT PODIUM") { _, _ -> showTournamentPodiumOnProgram() }
                     .setNegativeButton("TUTUP", null)
                     .show()
                 status.text = "TURNAMEN SELESAI • podium dihitung dari hasil bagan."
