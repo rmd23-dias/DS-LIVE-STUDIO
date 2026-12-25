@@ -178,6 +178,9 @@ class PlayerMatchLibrary(context: Context) {
 
     /** Builds exactly one next round after every match in the current round is complete. */
     private fun advanceCompletedRounds() {
+        // New formats have their own match routing; never let the legacy SE
+        // generator append BABAK rounds into Round Robin or Double Elimination.
+        if (tournamentFormat() != "SINGLE_ELIMINATION") return
         var safety = 0
         while (safety++ < 10) {
             val all = matches()
@@ -252,6 +255,52 @@ class PlayerMatchLibrary(context: Context) {
         return Triple(finalMatch?.winnerId, loser(finalMatch), thirdMatch?.winnerId)
     }
 
+
+    /** Creates a complete Round Robin schedule as a separate tournament format. */
+    fun createRoundRobinBracket(participantIds: List<String>, shuffle: Boolean = false): List<StudioMatch> {
+        val known = players().map { it.id }.toSet()
+        val valid = participantIds.distinct().filter { it in known }
+        require(valid.size in 2..64) { "Round Robin membutuhkan 2–64 peserta unik." }
+        val fixtures = TournamentModeEngine.roundRobinFixtures(valid, shuffle)
+        val matches = fixtures.map { f ->
+            StudioMatch(UUID.randomUUID().toString(), f.playerAId, f.playerBId,
+                "ROUND ROBIN • BABAK ${f.round} • MATCH ${f.matchNumber}", "UPCOMING")
+        }
+        saveMatches(matches)
+        prefs.edit().putString("tournament_format", "ROUND_ROBIN").remove("champion_id").apply()
+        return matches
+    }
+
+    /** Creates the opening Winners Bracket round for a separate Double Elimination session. */
+    fun createDoubleEliminationBracket(participantIds: List<String>, shuffle: Boolean = true): List<StudioMatch> {
+        val known = players().map { it.id }.toSet()
+        val valid = participantIds.distinct().filter { it in known }
+        require(valid.size in 2..64) { "Double Elimination membutuhkan 2–64 peserta unik." }
+        val fixtures = TournamentModeEngine.doubleEliminationOpeningRound(valid, shuffle)
+        val matches = fixtures.map { f ->
+            StudioMatch(UUID.randomUUID().toString(), f.playerAId,
+                if (f.playerBId == "BYE") "" else f.playerBId,
+                "WINNERS BRACKET • BABAK ${f.round} • MATCH ${f.matchNumber}",
+                f.status, winnerId = f.winnerId)
+        }
+        saveMatches(matches)
+        prefs.edit().putString("tournament_format", "DOUBLE_ELIMINATION").remove("champion_id").apply()
+        return matches
+    }
+
+    /** Round Robin table is calculated from finished match scores, never manual operator guesses. */
+    fun roundRobinStandings(): List<TournamentModeEngine.Standing> {
+        val format = prefs.getString("tournament_format", "SINGLE_ELIMINATION")
+        if (format != "ROUND_ROBIN") return emptyList()
+        val activeIds = matches().flatMap { listOf(it.playerAId, it.playerBId) }.filter { it.isNotBlank() }.distinct()
+        val fixtures = matches().map { m ->
+            TournamentModeEngine.Fixture(m.id, "ROUND ROBIN", 0, 0, m.playerAId, m.playerBId,
+                m.state, m.scoreA, m.scoreB, m.winnerId)
+        }
+        return TournamentModeEngine.roundRobinStandings(activeIds, fixtures)
+    }
+
+    fun tournamentFormat(): String = prefs.getString("tournament_format", "SINGLE_ELIMINATION") ?: "SINGLE_ELIMINATION"
 
     /**
      * Archives the current tournament snapshot before clearing the active bracket.

@@ -1527,7 +1527,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             // A temporary score lead must not appear as a semifinalist before the match ends.
             return "MENUNGGU"
         }
-        val rounds = matches.filter { it.eventName.startsWith("BABAK ", true) }
+        val rounds = matches.filter { Regex("BABAK\\s+\\d+", RegexOption.IGNORE_CASE).containsMatchIn(it.eventName) }
             .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
                 .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
             .toSortedMap()
@@ -1929,31 +1929,45 @@ class MainActivity : ComponentActivity(), ConnectChecker {
     private fun showTournamentTypeMenu() {
         val options = arrayOf(
             "SINGLE ELIMINATION",
-            "DOUBLE ELIMINATION • SEGERA HADIR",
-            "ROUND ROBIN • SEGERA HADIR"
+            "DOUBLE ELIMINATION",
+            "ROUND ROBIN",
+            "LIHAT KLASEMEN ROUND ROBIN"
         )
         AlertDialog.Builder(this)
             .setTitle("DS TOURNAMENT • PILIH JENIS")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> showTournamentEditor()
-                    1 -> AlertDialog.Builder(this).setTitle("DOUBLE ELIMINATION")
-                        .setMessage("Halaman khusus Winners Bracket dan Losers Bracket sedang disiapkan. Belum bisa digunakan.")
-                        .setPositiveButton("OK", null).show()
-                    2 -> AlertDialog.Builder(this).setTitle("ROUND ROBIN")
-                        .setMessage("Halaman khusus jadwal dan klasemen Round Robin sedang disiapkan. Belum bisa digunakan.")
-                        .setPositiveButton("OK", null).show()
+                    0 -> showTournamentEditor("SINGLE_ELIMINATION")
+                    1 -> showTournamentEditor("DOUBLE_ELIMINATION")
+                    2 -> showTournamentEditor("ROUND_ROBIN")
+                    3 -> showRoundRobinStandings()
                 }
             }
             .setNegativeButton("TUTUP", null)
             .show()
     }
 
-    private fun showTournamentEditor() {
+    private fun showRoundRobinStandings() {
+        if (playerMatchLibrary.tournamentFormat() != "ROUND_ROBIN") {
+            AlertDialog.Builder(this).setTitle("KLASEMEN ROUND ROBIN")
+                .setMessage("Belum ada turnamen Round Robin aktif. Buat turnamen Round Robin dahulu.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val names = playerMatchLibrary.players().associate { it.id to it.name }
+        val rows = playerMatchLibrary.roundRobinStandings().mapIndexed { index, standing ->
+            "${index + 1}. ${names[standing.playerId] ?: "Pemain"} • ${standing.points} poin • ${standing.wins} menang / ${standing.losses} kalah • skor ${standing.pointsFor}:${standing.pointsAgainst}"
+        }
+        AlertDialog.Builder(this).setTitle("KLASEMEN • ROUND ROBIN")
+            .setMessage(if (rows.isEmpty()) "Belum ada hasil pertandingan." else rows.joinToString("\\n"))
+            .setPositiveButton("SELESAI", null).show()
+    }
+
+    private fun showTournamentEditor(format: String = "SINGLE_ELIMINATION") {
         val prefs = getSharedPreferences("ds_live_tournament", MODE_PRIVATE)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        root.addView(TextView(this).apply { text = "SINGLE ELIMINATION • EDITOR PESERTA DAN BAGAN"; textSize = 17f; setTextColor(Color.CYAN) })
-        val supportedTournamentType = "SINGLE_ELIMINATION"
+        root.addView(TextView(this).apply { text = "$format • EDITOR PESERTA DAN BAGAN"; textSize = 17f; setTextColor(Color.CYAN) })
+        val supportedTournamentType = format
         val count = EditText(this).apply { hint = "Jumlah peserta 2–128"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("count", 8).coerceAtLeast(2).toString()) }
         root.addView(count)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1988,7 +2002,12 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     playerMatchLibrary.saveTournamentPlayer(field.text.toString(), photos.optString(i).takeIf { it.isNotBlank() })
                 }
                 try {
-                    playerMatchLibrary.createSingleEliminationBracket(roster.map { it.id }, shuffle = true)
+                    when (format) {
+                        "SINGLE_ELIMINATION" -> playerMatchLibrary.createSingleEliminationBracket(roster.map { it.id }, shuffle = true)
+                        "DOUBLE_ELIMINATION" -> playerMatchLibrary.createDoubleEliminationBracket(roster.map { it.id }, shuffle = true)
+                        "ROUND_ROBIN" -> playerMatchLibrary.createRoundRobinBracket(roster.map { it.id }, shuffle = false)
+                        else -> error("Format turnamen tidak dikenal")
+                    }
                 } catch (error: Exception) {
                     Toast.makeText(this, error.message ?: "Gagal membuat bagan", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
