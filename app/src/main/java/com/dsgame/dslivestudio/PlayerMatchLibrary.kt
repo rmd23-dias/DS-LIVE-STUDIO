@@ -219,7 +219,7 @@ class PlayerMatchLibrary(context: Context) {
             val lbCurrent = if (lr == 0) emptyList() else stage(all, "LOSERS BRACKET", lr)
             if (lbCurrent.any { it.state != "COMPLETED" }) return
             val lbWinners = if (lbCurrent.isEmpty()) emptyList() else winners(lbCurrent)
-            val pool = (lbWinners + lose).distinct()
+            val pool = (lbWinners + if (lr < r) lose else emptyList()).distinct()
             var createdRound = false
             if (pool.size > 1 && lb.none { roundOf(it) == lr + 1 }) {
                 saveMatches(all + build(pool, "LOSERS BRACKET", lr + 1)); createdRound = true
