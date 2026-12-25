@@ -172,8 +172,89 @@ class PlayerMatchLibrary(context: Context) {
             if (it.id == id) it.copy(state = "COMPLETED", scoreA = scoreA.coerceIn(0,99),
                 scoreB = scoreB.coerceIn(0,99), winnerId = winner) else it
         })
-        advanceCompletedRounds()
+        when (tournamentFormat()) {
+            "DOUBLE_ELIMINATION" -> advanceDoubleElimination()
+            "ROUND_ROBIN" -> updateRoundRobinChampion()
+            else -> advanceCompletedRounds()
+        }
         return winner
+    }
+
+    private fun advanceDoubleElimination() {
+        fun roundOf(m: StudioMatch) = Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
+            .find(m.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        fun stage(all: List<StudioMatch>, prefix: String, round: Int) =
+            all.filter { it.eventName.startsWith(prefix, true) && roundOf(it) == round }
+        fun winners(ms: List<StudioMatch>) = ms.sortedBy {
+            Regex("MATCH\\s+(\\d+)", RegexOption.IGNORE_CASE).find(it.eventName)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE
+        }.mapNotNull { it.winnerId?.takeIf(String::isNotBlank) }
+        fun losers(ms: List<StudioMatch>) = ms.mapNotNull {
+            if (it.winnerId == it.playerAId) it.playerBId.takeIf(String::isNotBlank)
+            else if (it.winnerId == it.playerBId) it.playerAId.takeIf(String::isNotBlank) else null
+        }
+        fun build(ids: List<String>, prefix: String, round: Int): List<StudioMatch> {
+            val unique = ids.distinct()
+            val out = mutableListOf<StudioMatch>()
+            for (i in unique.indices step 2) {
+                val a = unique[i]; val b = unique.getOrNull(i + 1) ?: ""
+                val bye = b.isBlank()
+                out += StudioMatch(UUID.randomUUID().toString(), a, b,
+                    "$prefix • BABAK $round • MATCH ${i / 2 + 1}",
+                    if (bye) "COMPLETED" else "UPCOMING", winnerId = if (bye) a else null)
+            }
+            return out
+        }
+        var guard = 0
+        while (guard++ < 20) {
+            val all = matches()
+            val wb = all.filter { it.eventName.startsWith("WINNERS BRACKET", true) }
+            val lb = all.filter { it.eventName.startsWith("LOSERS BRACKET", true) }
+            if (wb.isEmpty()) return
+            val r = wb.maxOfOrNull(::roundOf) ?: return
+            val current = stage(all, "WINNERS BRACKET", r)
+            if (current.any { it.state != "COMPLETED" }) return
+            val win = winners(current); val lose = losers(current)
+            if (win.size > 1 && wb.none { roundOf(it) == r + 1 }) {
+                saveMatches(all + build(win, "WINNERS BRACKET", r + 1)); continue
+            }
+            val wbChamp = win.singleOrNull() ?: return
+            val lr = lb.maxOfOrNull(::roundOf) ?: 0
+            val lbCurrent = if (lr == 0) emptyList() else stage(all, "LOSERS BRACKET", lr)
+            if (lbCurrent.any { it.state != "COMPLETED" }) return
+            val lbWinners = if (lbCurrent.isEmpty()) emptyList() else winners(lbCurrent)
+            val pool = (lbWinners + lose).distinct()
+            if (pool.size > 1 && lb.none { roundOf(it) == lr + 1 }) {
+                saveMatches(all + build(pool, "LOSERS BRACKET", lr + 1)); continue
+            }
+            val lbChamp = pool.singleOrNull() ?: lbWinners.singleOrNull()
+            if (lbChamp.isNullOrBlank() || lbChamp == wbChamp) {
+                prefs.edit().putString("champion_id", wbChamp).apply(); return
+            }
+            if (all.none { it.eventName.startsWith("GRAND FINAL", true) }) {
+                saveMatches(all + StudioMatch(UUID.randomUUID().toString(), wbChamp, lbChamp,
+                    "GRAND FINAL • MATCH 1", "UPCOMING")); return
+            }
+            val gf = all.firstOrNull { it.eventName.startsWith("GRAND FINAL", true) } ?: return
+            if (gf.state != "COMPLETED") return
+            if (gf.winnerId == wbChamp) {
+                prefs.edit().putString("champion_id", wbChamp).apply(); return
+            }
+            if (all.none { it.eventName.startsWith("RESET FINAL", true) }) {
+                saveMatches(all + StudioMatch(UUID.randomUUID().toString(), wbChamp, lbChamp,
+                    "RESET FINAL • MATCH 1", "UPCOMING")); return
+            }
+            val reset = all.firstOrNull { it.eventName.startsWith("RESET FINAL", true) } ?: return
+            if (reset.state == "COMPLETED") prefs.edit().putString("champion_id", reset.winnerId).apply()
+            return
+        }
+    }
+
+    private fun updateRoundRobinChampion() {
+        val all = matches()
+        val standings = roundRobinStandings()
+        if (all.isNotEmpty() && all.all { it.state == "COMPLETED" } && standings.isNotEmpty())
+            prefs.edit().putString("champion_id", standings.first().playerId).apply()
     }
 
     /** Builds exactly one next round after every match in the current round is complete. */
