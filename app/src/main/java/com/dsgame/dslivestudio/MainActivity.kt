@@ -1659,7 +1659,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     val third = playerNames[podium.third] ?: "Belum tersedia"
                     AlertDialog.Builder(this)
                         .setTitle("TURNAMEN SELESAI")
-                        .setMessage("JUARA 1: $first\\nJUARA 2: $second\\nJUARA 3: $third")
+                        .setMessage("JUARA 1: $first\nJUARA 2: $second\nJUARA 3: $third")
                         .setPositiveButton("LIHAT PODIUM") { _, _ -> showTournamentPodiumOnProgram() }
                         .setNegativeButton("TUTUP", null)
                         .show()
@@ -1667,7 +1667,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 } else {
                     AlertDialog.Builder(this)
                         .setTitle("TURNAMEN SELESAI")
-                        .setMessage("JUARA: $championName\\nFormat: ${playerMatchLibrary.tournamentFormat()}")
+                        .setMessage("JUARA: $championName\nFormat: ${playerMatchLibrary.tournamentFormat()}")
                         .setPositiveButton("TUTUP", null)
                         .show()
                     status.text = "TURNAMEN SELESAI • JUARA: $championName"
@@ -1974,7 +1974,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             "${index + 1}. ${names[standing.playerId] ?: "Pemain"} • ${standing.points} poin • ${standing.wins} menang / ${standing.losses} kalah • skor ${standing.pointsFor}:${standing.pointsAgainst}"
         }
         AlertDialog.Builder(this).setTitle("KLASEMEN • ROUND ROBIN")
-            .setMessage(if (rows.isEmpty()) "Belum ada hasil pertandingan." else rows.joinToString("\\n"))
+            .setMessage(if (rows.isEmpty()) "Belum ada hasil pertandingan." else rows.joinToString("\n"))
             .setPositiveButton("SELESAI", null).show()
     }
 
