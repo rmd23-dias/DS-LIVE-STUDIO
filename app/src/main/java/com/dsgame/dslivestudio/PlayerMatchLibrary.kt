@@ -215,18 +215,21 @@ class PlayerMatchLibrary(context: Context) {
             val current = stage(all, "WINNERS BRACKET", r)
             if (current.any { it.state != "COMPLETED" }) return
             val win = winners(current); val lose = losers(current)
-            if (win.size > 1 && wb.none { roundOf(it) == r + 1 }) {
-                saveMatches(all + build(win, "WINNERS BRACKET", r + 1)); continue
-            }
-            val wbChamp = win.singleOrNull() ?: return
             val lr = lb.maxOfOrNull(::roundOf) ?: 0
             val lbCurrent = if (lr == 0) emptyList() else stage(all, "LOSERS BRACKET", lr)
             if (lbCurrent.any { it.state != "COMPLETED" }) return
             val lbWinners = if (lbCurrent.isEmpty()) emptyList() else winners(lbCurrent)
             val pool = (lbWinners + lose).distinct()
+            var createdRound = false
             if (pool.size > 1 && lb.none { roundOf(it) == lr + 1 }) {
-                saveMatches(all + build(pool, "LOSERS BRACKET", lr + 1)); continue
+                saveMatches(all + build(pool, "LOSERS BRACKET", lr + 1)); createdRound = true
             }
+            if (win.size > 1 && wb.none { roundOf(it) == r + 1 }) {
+                val refreshed = matches()
+                saveMatches(refreshed + build(win, "WINNERS BRACKET", r + 1)); createdRound = true
+            }
+            if (createdRound) return
+            val wbChamp = win.singleOrNull() ?: return
             val lbChamp = pool.singleOrNull() ?: lbWinners.singleOrNull()
             if (lbChamp.isNullOrBlank() || lbChamp == wbChamp) {
                 prefs.edit().putString("champion_id", wbChamp).apply(); return
