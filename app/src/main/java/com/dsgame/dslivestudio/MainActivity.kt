@@ -1527,7 +1527,7 @@ class MainActivity : ComponentActivity(), ConnectChecker {
             // A temporary score lead must not appear as a semifinalist before the match ends.
             return "MENUNGGU"
         }
-        val rounds = matches.filter { it.eventName.startsWith("BABAK ", true) }
+        val rounds = matches.filter { Regex("BABAK\\s+\\d+", RegexOption.IGNORE_CASE).containsMatchIn(it.eventName) }
             .groupBy { Regex("BABAK\\s+(\\d+)", RegexOption.IGNORE_CASE)
                 .find(it.eventName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
             .toSortedMap()
@@ -1930,7 +1930,8 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         val options = arrayOf(
             "SINGLE ELIMINATION",
             "DOUBLE ELIMINATION",
-            "ROUND ROBIN"
+            "ROUND ROBIN",
+            "LIHAT KLASEMEN ROUND ROBIN"
         )
         AlertDialog.Builder(this)
             .setTitle("DS TOURNAMENT • PILIH JENIS")
@@ -1939,10 +1940,27 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                     0 -> showTournamentEditor("SINGLE_ELIMINATION")
                     1 -> showTournamentEditor("DOUBLE_ELIMINATION")
                     2 -> showTournamentEditor("ROUND_ROBIN")
+                    3 -> showRoundRobinStandings()
                 }
             }
             .setNegativeButton("TUTUP", null)
             .show()
+    }
+
+    private fun showRoundRobinStandings() {
+        if (playerMatchLibrary.tournamentFormat() != "ROUND_ROBIN") {
+            AlertDialog.Builder(this).setTitle("KLASEMEN ROUND ROBIN")
+                .setMessage("Belum ada turnamen Round Robin aktif. Buat turnamen Round Robin dahulu.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val names = playerMatchLibrary.players().associate { it.id to it.name }
+        val rows = playerMatchLibrary.roundRobinStandings().mapIndexed { index, standing ->
+            "${index + 1}. ${names[standing.playerId] ?: "Pemain"} • ${standing.points} poin • ${standing.wins} menang / ${standing.losses} kalah • skor ${standing.pointsFor}:${standing.pointsAgainst}"
+        }
+        AlertDialog.Builder(this).setTitle("KLASEMEN • ROUND ROBIN")
+            .setMessage(if (rows.isEmpty()) "Belum ada hasil pertandingan." else rows.joinToString("\\n"))
+            .setPositiveButton("SELESAI", null).show()
     }
 
     private fun showTournamentEditor(format: String = "SINGLE_ELIMINATION") {
