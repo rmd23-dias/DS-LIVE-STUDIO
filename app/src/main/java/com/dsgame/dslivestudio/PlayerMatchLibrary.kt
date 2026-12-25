@@ -119,7 +119,7 @@ class PlayerMatchLibrary(context: Context) {
                 winnerId = if (hasBye) a else null))
         }
         saveMatches(round)
-        prefs.edit().remove("champion_id").apply()
+        prefs.edit().putString("tournament_format", "SINGLE_ELIMINATION").remove("champion_id").apply()
         advanceCompletedRounds()
         return matches()
     }
