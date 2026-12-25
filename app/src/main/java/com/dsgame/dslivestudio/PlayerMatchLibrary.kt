@@ -178,6 +178,9 @@ class PlayerMatchLibrary(context: Context) {
 
     /** Builds exactly one next round after every match in the current round is complete. */
     private fun advanceCompletedRounds() {
+        // New formats have their own match routing; never let the legacy SE
+        // generator append BABAK rounds into Round Robin or Double Elimination.
+        if (tournamentFormat() != "SINGLE_ELIMINATION") return
         var safety = 0
         while (safety++ < 10) {
             val all = matches()
