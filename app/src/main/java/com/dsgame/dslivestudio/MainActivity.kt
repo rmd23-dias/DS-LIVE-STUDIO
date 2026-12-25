@@ -1641,22 +1641,37 @@ class MainActivity : ComponentActivity(), ConnectChecker {
         }
         val tournamentChampion = playerMatchLibrary.championId()
         val tournamentMatches = playerMatchLibrary.matches().any {
-            it.eventName.startsWith("BABAK ", true)
+            it.eventName.startsWith("BABAK ", true) ||
+                it.eventName.startsWith("WINNERS BRACKET", true) ||
+                it.eventName.startsWith("LOSERS BRACKET", true) ||
+                it.eventName.startsWith("ROUND ROBIN", true) ||
+                it.eventName.startsWith("GRAND FINAL", true) ||
+                it.eventName.startsWith("RESET FINAL", true)
         }
         if (tournamentMatches) {
             if (!tournamentChampion.isNullOrBlank()) {
-                val podium = playerMatchLibrary.podiumIds()
                 val playerNames = playerMatchLibrary.players().associate { it.id to it.name }
-                val first = playerNames[podium.first] ?: "Belum tersedia"
-                val second = playerNames[podium.second] ?: "Belum tersedia"
-                val third = playerNames[podium.third] ?: "Belum tersedia"
-                AlertDialog.Builder(this)
-                    .setTitle("TURNAMEN SELESAI")
-                    .setMessage("JUARA 1: $first\nJUARA 2: $second\nJUARA 3: $third")
-                    .setPositiveButton("LIHAT PODIUM") { _, _ -> showTournamentPodiumOnProgram() }
-                    .setNegativeButton("TUTUP", null)
-                    .show()
-                status.text = "TURNAMEN SELESAI • podium dihitung dari hasil bagan."
+                val championName = playerNames[tournamentChampion] ?: "Belum tersedia"
+                if (playerMatchLibrary.tournamentFormat() == "SINGLE_ELIMINATION") {
+                    val podium = playerMatchLibrary.podiumIds()
+                    val first = playerNames[podium.first] ?: "Belum tersedia"
+                    val second = playerNames[podium.second] ?: "Belum tersedia"
+                    val third = playerNames[podium.third] ?: "Belum tersedia"
+                    AlertDialog.Builder(this)
+                        .setTitle("TURNAMEN SELESAI")
+                        .setMessage("JUARA 1: $first\\nJUARA 2: $second\\nJUARA 3: $third")
+                        .setPositiveButton("LIHAT PODIUM") { _, _ -> showTournamentPodiumOnProgram() }
+                        .setNegativeButton("TUTUP", null)
+                        .show()
+                    status.text = "TURNAMEN SELESAI • podium Single Elimination dihitung dari bagan."
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("TURNAMEN SELESAI")
+                        .setMessage("JUARA: $championName\\nFormat: ${playerMatchLibrary.tournamentFormat()}")
+                        .setPositiveButton("TUTUP", null)
+                        .show()
+                    status.text = "TURNAMEN SELESAI • JUARA: $championName"
+                }
             } else {
                 AlertDialog.Builder(this)
                     .setTitle("BELUM ADA MATCH BERIKUTNYA")
@@ -2063,8 +2078,10 @@ class MainActivity : ComponentActivity(), ConnectChecker {
                 sceneGraphics.teamB = nameB.text.toString().trim().ifBlank { "PLAYER 2" }
                 sceneGraphics.headline = event.text.toString().trim().ifBlank { "DS GAME" }
                 val activeTournament = playerMatchLibrary.matches().any {
-                    (it.eventName.startsWith("BABAK ", true) || it.eventName.startsWith("JUARA 3", true)) &&
-                        it.state != "COMPLETED"
+                    (it.eventName.startsWith("BABAK ", true) || it.eventName.startsWith("JUARA 3", true) ||
+                        it.eventName.startsWith("WINNERS BRACKET", true) || it.eventName.startsWith("LOSERS BRACKET", true) ||
+                        it.eventName.startsWith("ROUND ROBIN", true) || it.eventName.startsWith("GRAND FINAL", true) ||
+                        it.eventName.startsWith("RESET FINAL", true)) && it.state != "COMPLETED"
                 } && playerMatchLibrary.championId().isNullOrBlank()
                 if (activeTournament) {
                     Toast.makeText(this, "Turnamen Single Elimination masih berjalan. Selesaikan bagan dahulu agar match manual tidak bercampur dengan jadwal turnamen.", Toast.LENGTH_LONG).show()
