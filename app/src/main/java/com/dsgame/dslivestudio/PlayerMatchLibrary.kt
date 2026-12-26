@@ -256,7 +256,7 @@ class PlayerMatchLibrary(context: Context) {
                 nextLbRound % 2 == 0 -> if (dropReady) lbWinners + losers(dropMatches) else emptyList()
                 else -> lbWinners
             }
-            if (entrants.size > 1 && lb.none { roundOf(it) == nextLbRound }) {
+            if (entrants.isNotEmpty() && lb.none { roundOf(it) == nextLbRound }) {
                 saveMatches(matches() + createRound(entrants, "LOSERS BRACKET", nextLbRound))
                 continue
             }
