@@ -244,6 +244,10 @@ class PlayerMatchLibrary(context: Context) {
             val lbWinners = winners(lbCurrent)
 
             val nextLbRound = lbRound + 1
+            // A double-elimination bracket with W winners rounds has exactly
+            // 2W-2 losers rounds. Do not manufacture a phantom one-player BYE
+            // round after the final LB match; proceed directly to Grand Final.
+            val maxLbRound = (2 * wbRound - 2).coerceAtLeast(1)
             val dropRound = if (nextLbRound == 1) 1 else nextLbRound / 2 + 1
             val dropMatches = matchesAt(all, "WINNERS BRACKET", dropRound)
             val dropReady = dropRound <= wbRound && dropMatches.isNotEmpty() &&
@@ -252,6 +256,7 @@ class PlayerMatchLibrary(context: Context) {
             // Round 1 receives WB round 1 losers; even LB rounds receive new WB drops.
             // Odd LB rounds after round 1 only consolidate current LB winners.
             val entrants = when {
+                nextLbRound > maxLbRound -> emptyList()
                 nextLbRound == 1 -> if (dropReady) wbLosers else emptyList()
                 nextLbRound % 2 == 0 -> if (dropReady) lbWinners + losers(dropMatches) else emptyList()
                 else -> lbWinners
